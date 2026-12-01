@@ -1,0 +1,21 @@
+[Unit]
+Description=PeakCut Studio 24x7 Service
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/peakcut
+ExecStart=/usr/bin/python3 -u /opt/peakcut/server.py
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=30
+Environment=PYTHONUNBUFFERED=1
+Environment=PEAKCUT_PORT=25812
+Environment=PEAKCUT_HOST=0.0.0.0
+Environment=PEAKCUT_PUBLIC_URL=http://195.123.189.237:25812
+Environment=PEAKCUT_ALLOW_ANY_HOST=1
+
+[Install]
+WantedBy=multi-user.target

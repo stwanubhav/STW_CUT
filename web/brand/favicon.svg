@@ -1,0 +1,16 @@
+<svg width="220" height="220" viewBox="0 0 220 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="stwBg" x1="16" y1="12" x2="204" y2="208" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#6366F1"/>
+<stop offset="1" stop-color="#4338CA"/>
+</linearGradient>
+</defs>
+<rect width="220" height="220" rx="52" fill="url(#stwBg)"/>
+<rect x="10" y="10" width="200" height="200" rx="44" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
+<!-- Precision play-cut prism mark -->
+<path d="M74 62C74 55.4 81.2 51.3 86.9 54.7L158.5 97.6C163.9 100.8 163.9 108.6 158.5 111.8L86.9 154.7C81.2 158.1 74 154 74 147.4V62Z" fill="#0B1120" fill-opacity="0.32"/>
+<path d="M68 58C68 51.4 75.2 47.3 80.9 50.7L154.5 94.8C159.9 98 159.9 105.8 154.5 109L80.9 153.1C75.2 156.5 68 152.4 68 145.8V58Z" fill="#FFFFFF"/>
+<!-- Dynamic diagonal cut slice -->
+<path d="M56 146L146 66L155 76L65 156L56 146Z" fill="#4F46E5"/>
+<path d="M126 52H154C161.7 52 168 58.3 168 66V82L152 72V66C152 64.9 151.1 64 150 64H132L126 52Z" fill="#A5B4FC"/>
+</svg>

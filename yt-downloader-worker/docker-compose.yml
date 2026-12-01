@@ -1,0 +1,11 @@
+services:
+  yt-worker:
+    build: .
+    container_name: stw-cut-yt-worker
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data

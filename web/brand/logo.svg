@@ -1,0 +1,15 @@
+<svg width="760" height="190" viewBox="0 0 760 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="stwMark" x1="18" y1="16" x2="174" y2="174" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#6366F1"/>
+<stop offset="1" stop-color="#4338CA"/>
+</linearGradient>
+</defs>
+<rect x="8" y="12" width="166" height="166" rx="40" fill="url(#stwMark)"/>
+<rect x="16" y="20" width="150" height="150" rx="34" stroke="rgba(255,255,255,0.2)" stroke-width="2"/>
+<path d="M64 56C64 51 69.5 47.9 73.8 50.5L129 83.6C133.1 86 133.1 92 129 94.4L73.8 127.5C69.5 130.1 64 127 64 122V56Z" fill="#0B1120" fill-opacity="0.28" transform="translate(4 4)"/>
+<path d="M61 55C61 50 66.5 46.9 70.8 49.5L127 83.2C131.1 85.6 131.1 91.6 127 94L70.8 127.7C66.5 130.3 61 127.2 61 122.2V55Z" fill="#FFFFFF"/>
+<path d="M51 124L121 62L128 70L58 132L51 124Z" fill="#4F46E5"/>
+<path d="M107 49H129C135.1 49 140 53.9 140 60V73L128 65V60C128 59.4 127.6 59 127 59H112L107 49Z" fill="#C7D2FE"/>
+<text x="208" y="131" fill="#0F172A" font-family="'Space Grotesk','Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="102" font-weight="800" letter-spacing="-3">STW <tspan fill="#4F46E5">CUT</tspan></text>
+</svg>
