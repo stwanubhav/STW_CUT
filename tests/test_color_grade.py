@@ -38,6 +38,7 @@ class ColorGradeTests(unittest.TestCase):
             "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=44100:duration=6",
             str(cls.wav),
         ], check=True)
+        render._nvenc_ok = False
         render._qsv_ok = False
         cls.client = TestClient(server.app)
 
@@ -46,6 +47,8 @@ class ColorGradeTests(unittest.TestCase):
         shutil.rmtree(_TMP, ignore_errors=True)
 
     def test_1_options_settings_and_creator_inheritance(self):
+        self.assertGreaterEqual(render.RENDER_SECONDS, 1200)
+        self.assertEqual(render.X264_PRESET, "superfast")
         self.assertIs(jobs.DEFAULTS["color_grade"], False)
         self.assertEqual(jobs.clean_options({"color_grade": True}), {"color_grade": True})
         with self.assertRaises(ValueError):

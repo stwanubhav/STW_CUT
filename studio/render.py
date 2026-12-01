@@ -298,8 +298,11 @@ def _hook_y(layout, hook_y, facecam=None):
     return hook_y
 
 
+_nvenc_ok = None
 _qsv_ok = None
-RENDER_SECONDS = 600      # one clip's video encode; far beyond normal, so a frozen encoder is stopped, not waited on
+X264_PRESET = (config.env("STWCUT_X264_PRESET") or "superfast").strip() or "superfast"
+FFMPEG_THREADS = max(0, int(float(config.env("STWCUT_FFMPEG_THREADS") or "0")))
+RENDER_SECONDS = max(60, int(float(config.env("STWCUT_RENDER_SECONDS") or (float(config.env("STWCUT_CLIP_MINUTES", "20")) * 60))))
 
 
 def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, src_w: int, src_h: int) -> dict:
@@ -342,21 +345,30 @@ def _prepare_work(work: Path, name: str, ass: str):
 
 
 def _encode_and_move(work: Path, base: list, out_dir: Path, name: str, dur: float, layout: str) -> dict:
-    global _qsv_ok
+    global _nvenc_ok, _qsv_ok
     encoders = []
+    if _nvenc_ok is not False:
+        encoders.append(("nvenc", ["yuv420p", "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"]))
     if _qsv_ok is not False:
         encoders.append(("qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
-    encoders.append(("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"]))
+    x264_args = ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", X264_PRESET]
+    if FFMPEG_THREADS > 0:
+        x264_args += ["-threads", str(FFMPEG_THREADS)]
+    encoders.append(("x264", x264_args))
     err = None
     for label, enc in encoders:
         p = subprocess.run(base + enc + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=RENDER_SECONDS)
         if p.returncode == 0:
-            if label == "qsv":
+            if label == "nvenc":
+                _nvenc_ok = True
+            elif label == "qsv":
                 _qsv_ok = True
             break
         err = p.stderr[-1200:]
-        if label == "qsv":
+        if label == "nvenc":
+            _nvenc_ok = False
+        elif label == "qsv":
             _qsv_ok = False
     else:
         raise RuntimeError(f"Render failed: {err}")
