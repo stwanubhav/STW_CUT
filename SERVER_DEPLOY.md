@@ -1,6 +1,6 @@
-# Deploying PeakCut on Your Server (195.123.189.237:25812)
+# Deploying STW Cut on Your Server (195.123.189.237:25812)
 
-This package contains everything needed to run PeakCut **24x7 continuously** on your server.
+This package contains everything needed to run STW Cut **24x7 continuously** on your server.
 
 ---
 
@@ -12,7 +12,7 @@ This package contains everything needed to run PeakCut **24x7 continuously** on 
   * `server.py` (Default entry point for Python hosting panels like Pterodactyl / HidenCloud / cPanel)
   * `start.sh` (Linux VPS / bash runner)
   * `start.bat` (Windows VPS runner)
-  * `peakcut.service` (Linux systemd service for 24/7 background autostart on system boot)
+  * `stwcut.service` (Linux systemd service for 24/7 background autostart on system boot)
   * `start.py` and `main.py` (Aliases that run `server.py`)
 * **All Features Active**:
   * Live Indian Standard Time (IST) clock at the header.
@@ -24,7 +24,7 @@ This package contains everything needed to run PeakCut **24x7 continuously** on 
 
 ## Option 1: Hosting Panel (Pterodactyl, HidenCloud, etc.)
 
-1. Upload `peakcut.zip` to your server's root folder and extract it.
+1. Upload `stwcut.zip` to your server's root folder and extract it.
 2. In the hosting panel's **Startup** settings:
    * Startup command: `python server.py` (or `python start.py`)
 3. Click **Start** or **Restart**.
@@ -37,8 +37,8 @@ This package contains everything needed to run PeakCut **24x7 continuously** on 
 ### Quick Run:
 ```bash
 # 1. Extract the zip
-unzip peakcut.zip -d peakcut
-cd peakcut
+unzip stwcut.zip -d stwcut
+cd stwcut
 
 # 2. Make start script executable and run
 chmod +x start.sh
@@ -47,34 +47,34 @@ chmod +x start.sh
 
 ### Run as a 24x7 System Service (Autostart on Boot):
 ```bash
-# 1. Move to /opt/peakcut
-sudo mv peakcut /opt/peakcut
-cd /opt/peakcut
+# 1. Move to /opt/stwcut
+sudo mv stwcut /opt/stwcut
+cd /opt/stwcut
 
 # 2. Install FFmpeg if not installed
 sudo apt update && sudo apt install -y ffmpeg
 
 # 3. Copy the systemd service file
-sudo cp peakcut.service /etc/systemd/system/
+sudo cp stwcut.service /etc/systemd/system/
 
 # 4. Enable and start the service
 sudo systemctl daemon-reload
-sudo systemctl enable --now peakcut
+sudo systemctl enable --now stwcut
 
 # 5. Check status
-sudo systemctl status peakcut
+sudo systemctl status stwcut
 ```
 
 ---
 
 ## Option 3: Windows VPS
 
-1. Extract `peakcut.zip`.
+1. Extract `stwcut.zip`.
 2. Double-click `start.bat` (or run `python server.py` in CMD / PowerShell).
 
 ---
 
-## How to Access PeakCut
+## How to Access STW Cut
 
 Open your browser and navigate to:
 **http://195.123.189.237:25812**

@@ -19,8 +19,8 @@ def find_cookies() -> Path | None:
             cand = folder / name
             if cand.is_file() and cand.stat().st_size > 0:
                 return cand
-    if os.environ.get("PEAKCUT_YT_COOKIES"):
-        p = Path(os.environ["PEAKCUT_YT_COOKIES"])
+    if os.environ.get("STWCUT_YT_COOKIES"):
+        p = Path(os.environ["STWCUT_YT_COOKIES"])
         if p.is_file() and p.stat().st_size > 0:
             return p
     return None
@@ -73,8 +73,8 @@ def main():
     print("=" * 66)
     print(f"Target URL: {url}\n")
 
-    worker_url = (os.environ.get("PEAKCUT_YT_WORKER_URL") or "").strip().rstrip("/")
-    worker_tok = (os.environ.get("PEAKCUT_YT_WORKER_TOKEN") or "").strip()
+    worker_url = (os.environ.get("STWCUT_YT_WORKER_URL") or "").strip().rstrip("/")
+    worker_tok = (os.environ.get("STWCUT_YT_WORKER_TOKEN") or "").strip()
     if worker_url:
         print(f"[OK] Checking configured YouTube worker: {worker_url}")
         import httpx
@@ -117,7 +117,7 @@ def main():
         "socket_timeout": 15,
         "remote_components": ["ejs:github"],
     }
-    proxy = (os.environ.get("PEAKCUT_YT_PROXY") or os.environ.get("YT_PROXY") or "").strip()
+    proxy = (os.environ.get("STWCUT_YT_PROXY") or os.environ.get("YT_PROXY") or "").strip()
     if proxy:
         ydl_opts["proxy"] = proxy
         print(f"[OK] Using proxy: {proxy}")
@@ -171,7 +171,7 @@ def main():
                     print("     - Close the Incognito window IMMEDIATELY so Google does not rotate them")
                     print("     - Upload the new cookies.txt in Settings -> YouTube cookies")
                     print("  2) Datacenter IP hard-blocked by YouTube:")
-                    print("     - Set PEAKCUT_YT_PROXY=http://user:pass@host:port in .env (residential proxy)")
+                    print("     - Set STWCUT_YT_PROXY=http://user:pass@host:port in .env (residential proxy)")
                     print("     - Or install a PO-token provider plugin for yt-dlp on this server.")
                     print("!" * 66)
                 elif "bot" in msg.lower() or "sign in" in msg.lower() or "429" in msg:
@@ -225,7 +225,7 @@ def main():
         if "bot" in msg.lower() or "sign in" in msg.lower() or "429" in msg:
             print("\n" + "!" * 66)
             print("  YOUTUBE IS BLOCKING MEDIA DOWNLOAD FROM THIS SERVER IP.")
-            print("  Solution: Add cookies.txt in PeakCut Settings -> YouTube cookies.")
+            print("  Solution: Add cookies.txt in STW Cut Settings -> YouTube cookies.")
             print("!" * 66)
         sys.exit(1)
 

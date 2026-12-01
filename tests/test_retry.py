@@ -3,7 +3,7 @@ service asks for is followed, a limit for the whole day is not waited out, and n
 
 Runs against the code directly, with its own empty data folder."""
 import os, sys, tempfile
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-retry-")
+os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-retry-")
 sys.path.insert(0, ".")
 from unittest.mock import patch
 from studio import ai, brain, config

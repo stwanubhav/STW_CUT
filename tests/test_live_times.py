@@ -8,7 +8,7 @@ Runs against the code directly, with its own empty data folder. No recording, no
 import os, sys, tempfile, time
 from pathlib import Path
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-times-")
+os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-times-")
 sys.path.insert(0, ".")
 from studio import live  # noqa: E402
 

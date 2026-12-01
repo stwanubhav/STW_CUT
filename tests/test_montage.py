@@ -16,14 +16,14 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-montage-")
+os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-montage-")
 os.environ.update(
     DATABASE_URL="",
-    PEAKCUT_ACCOUNTS="1",
-    PEAKCUT_PUBLIC_URL="http://127.0.0.1:8765",
-    PEAKCUT_VERIFY_EMAIL="0",
-    PEAKCUT_AI_KEY="",
-    PEAKCUT_AI_MODELS="",
+    STWCUT_ACCOUNTS="1",
+    STWCUT_PUBLIC_URL="http://127.0.0.1:8765",
+    STWCUT_VERIFY_EMAIL="0",
+    STWCUT_AI_KEY="",
+    STWCUT_AI_MODELS="",
 )
 
 from studio import auth, ctx, db, montage, render, server  # noqa: E402
@@ -88,7 +88,7 @@ class MontageTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         db.engine.dispose()
-        shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+        shutil.rmtree(os.environ["STWCUT_DATA"], ignore_errors=True)
 
     def test_1_audio_analysis_and_hash_invalidation(self):
         tmp = Path(tempfile.mkdtemp(prefix="mt_an_"))

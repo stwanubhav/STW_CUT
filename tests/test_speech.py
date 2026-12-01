@@ -13,10 +13,10 @@ import tempfile
 import time
 from pathlib import Path
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-speech-")
-os.environ.pop("PEAKCUT_MODELS", None)          # models are made and removed: only ever inside this test's folder
-os.environ.update(DATABASE_URL="", PEAKCUT_ACCOUNTS="0", PEAKCUT_FETCH_MODEL="0", PEAKCUT_AI_KEY="", PEAKCUT_AI_KEY_FILE="",
-                  PEAKCUT_PUBLIC_URL="http://127.0.0.1:8765")
+os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-speech-")
+os.environ.pop("STWCUT_MODELS", None)          # models are made and removed: only ever inside this test's folder
+os.environ.update(DATABASE_URL="", STWCUT_ACCOUNTS="0", STWCUT_FETCH_MODEL="0", STWCUT_AI_KEY="", STWCUT_AI_KEY_FILE="",
+                  STWCUT_PUBLIC_URL="http://127.0.0.1:8765")
 sys.path.insert(0, ".")
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -35,7 +35,7 @@ def check(name, got, want=True):
     ok or fails.append(name)
 
 
-assert str(config.MODELS_DIR).startswith(os.environ["PEAKCUT_DATA"]), "the test must only touch its own folder"
+assert str(config.MODELS_DIR).startswith(os.environ["STWCUT_DATA"]), "the test must only touch its own folder"
 downloads = []
 
 
@@ -74,9 +74,9 @@ check("Arabic's address names one fixed version of the file, not the latest",
       fetch_model.MODELS["ar"][2], lambda u: "/resolve/main/" not in u and re.search(r"/resolve/[0-9a-f]{40}/", u))
 check("Arabic's fingerprint is known, so the download is checked", fetch_model.MODELS["ar"][5], lambda h: re.fullmatch(r"[0-9a-f]{64}", h))
 mirror = subprocess.run([sys.executable, "-c", "from studio import fetch_model as f; print(f.MODELS['ar'][2]); print(f.MODELS['ar'][5])"],
-                        env={**os.environ, "PEAKCUT_ASR_MODEL_AR_URL": "https://mirror.example/ar.tar.bz2"},
+                        env={**os.environ, "STWCUT_ASR_MODEL_AR_URL": "https://mirror.example/ar.tar.bz2"},
                         capture_output=True, text=True).stdout.split()
-check("a mirror set with PEAKCUT_ASR_MODEL_AR_URL is used, and still checked against the same fingerprint",
+check("a mirror set with STWCUT_ASR_MODEL_AR_URL is used, and still checked against the same fingerprint",
       mirror, ["https://mirror.example/ar.tar.bz2", fetch_model.MODELS["ar"][5]])
 real_ar = fetch_model.MODELS["ar"]
 # From here on the stand-in archive is "the real file": its fingerprint is the one expected.
@@ -210,5 +210,5 @@ check("a machine with the Arabic model is used", transcribe._decode_remote(piece
 httpx.post = real_post
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["STWCUT_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

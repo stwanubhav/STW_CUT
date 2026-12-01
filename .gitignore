@@ -34,7 +34,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-.peakcut-venv/
-.peakcut-tmp/
-.peakcut-start.lock
+.stwcut-venv/
+.stwcut-tmp/
+.stwcut-start.lock
 .pytest_cache/

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Deploy PeakCut to a CPU-only Hugging Face Space (Gradio SDK by default, no GPU).
+"""Deploy STW Cut to a CPU-only Hugging Face Space (Gradio SDK by default, no GPU).
 
 Usage:
   HF_TOKEN=hf_xxx python deploy_hf.py
   # or pass token & space name:
-  python deploy_hf.py hf_xxx username/peakcut
+  python deploy_hf.py hf_xxx username/stwcut
 
 Optional env vars:
   HF_SDK=gradio         gradio (default) or docker
   HF_PRIVATE=1          1 = Private Space (default, safe without login), 0 = Public Space
-  PEAKCUT_ACCOUNTS=0    0 = No login (private Space), 1 = Sign-in enabled (public Space)
+  STWCUT_ACCOUNTS=0    0 = No login (private Space), 1 = Sign-in enabled (public Space)
 """
 import os
 import sys
@@ -35,12 +35,12 @@ def main():
     username = api.whoami()["name"]
 
     if not space_id:
-        space_id = f"{username}/peakcut"
+        space_id = f"{username}/stwcut"
     elif "/" not in space_id:
         space_id = f"{username}/{space_id}"
 
     private = os.environ.get("HF_PRIVATE", "1") in ("1", "true", "yes")
-    accounts = os.environ.get("PEAKCUT_ACCOUNTS", "0" if private else "1")
+    accounts = os.environ.get("STWCUT_ACCOUNTS", "0" if private else "1")
 
     print(f"Creating/checking CPU-only Space ({sdk}): {space_id} (private={private})...")
     api.create_repo(
@@ -52,17 +52,17 @@ def main():
         exist_ok=True,
     )
 
-    api.add_space_variable(repo_id=space_id, key="PEAKCUT_ACCOUNTS", value=accounts)
-    if os.environ.get("PEAKCUT_ADMIN_EMAIL"):
-        api.add_space_variable(repo_id=space_id, key="PEAKCUT_ADMIN_EMAIL", value=os.environ["PEAKCUT_ADMIN_EMAIL"])
+    api.add_space_variable(repo_id=space_id, key="STWCUT_ACCOUNTS", value=accounts)
+    if os.environ.get("STWCUT_ADMIN_EMAIL"):
+        api.add_space_variable(repo_id=space_id, key="STWCUT_ADMIN_EMAIL", value=os.environ["STWCUT_ADMIN_EMAIL"])
     if os.environ.get("DATABASE_URL"):
         api.add_space_secret(repo_id=space_id, key="DATABASE_URL", value=os.environ["DATABASE_URL"])
-    if os.environ.get("PEAKCUT_YT_WORKER_URL"):
-        api.add_space_variable(repo_id=space_id, key="PEAKCUT_YT_WORKER_URL", value=os.environ["PEAKCUT_YT_WORKER_URL"])
-    if os.environ.get("PEAKCUT_YT_WORKER_TOKEN"):
-        api.add_space_secret(repo_id=space_id, key="PEAKCUT_YT_WORKER_TOKEN", value=os.environ["PEAKCUT_YT_WORKER_TOKEN"])
-    if os.environ.get("PEAKCUT_YT_PROXY"):
-        api.add_space_secret(repo_id=space_id, key="PEAKCUT_YT_PROXY", value=os.environ["PEAKCUT_YT_PROXY"])
+    if os.environ.get("STWCUT_YT_WORKER_URL"):
+        api.add_space_variable(repo_id=space_id, key="STWCUT_YT_WORKER_URL", value=os.environ["STWCUT_YT_WORKER_URL"])
+    if os.environ.get("STWCUT_YT_WORKER_TOKEN"):
+        api.add_space_secret(repo_id=space_id, key="STWCUT_YT_WORKER_TOKEN", value=os.environ["STWCUT_YT_WORKER_TOKEN"])
+    if os.environ.get("STWCUT_YT_PROXY"):
+        api.add_space_secret(repo_id=space_id, key="STWCUT_YT_PROXY", value=os.environ["STWCUT_YT_PROXY"])
 
     if sdk == "gradio":
         operations = [
@@ -93,7 +93,7 @@ def main():
         repo_id=space_id,
         repo_type="space",
         operations=operations,
-        commit_message=f"Deploy PeakCut CPU edition ({sdk})",
+        commit_message=f"Deploy STW Cut CPU edition ({sdk})",
     )
 
     slug = space_id.replace("/", "-").lower()

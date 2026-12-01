@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run PeakCut on Kaggle (CPU or GPU) with a free, public Cloudflare Tunnel.
+"""Run STW Cut on Kaggle (CPU or GPU) with a free, public Cloudflare Tunnel.
 
 Usage in a Kaggle Notebook code cell:
     !python kaggle_start.py
@@ -17,14 +17,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CLOUDFLARED_BIN = ROOT / ("cloudflared.exe" if os.name == "nt" else "cloudflared")
-PORT = int(os.environ.get("PEAKCUT_PORT") or 8765)
+PORT = int(os.environ.get("STWCUT_PORT") or 8765)
 
 
 def check_internet() -> bool:
     """Verifies that the Kaggle notebook has Internet enabled."""
     for url in ("https://www.google.com", "https://github.com", "https://pypi.org"):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 PeakCut-Check"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 STW Cut-Check"})
             with urllib.request.urlopen(req, timeout=5) as resp:
                 if resp.status in (200, 301, 302):
                     return True
@@ -59,7 +59,7 @@ def ensure_cloudflared() -> Path:
         raise RuntimeError(f"Unsupported OS: {system} {machine}")
 
     print(f"Downloading Cloudflare Tunnel binary ({url.split('/')[-1]})...", flush=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 PeakCut-Installer"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 STW Cut-Installer"})
     with urllib.request.urlopen(req, timeout=60) as resp, open(CLOUDFLARED_BIN, "wb") as f:
         shutil.copyfileobj(resp, f)
 
@@ -72,23 +72,23 @@ def ensure_cloudflared() -> Path:
 
 def setup_env():
     """Configure environment variables for Kaggle."""
-    os.environ["PEAKCUT_HOST"] = "127.0.0.1"
-    os.environ["PEAKCUT_PORT"] = str(PORT)
-    os.environ["PEAKCUT_ALLOW_ANY_HOST"] = "1"
-    os.environ["PEAKCUT_TRUST_PROXY"] = "1"
-    os.environ["PEAKCUT_CLIENT_IP_HEADER"] = "CF-Connecting-IP"
+    os.environ["STWCUT_HOST"] = "127.0.0.1"
+    os.environ["STWCUT_PORT"] = str(PORT)
+    os.environ["STWCUT_ALLOW_ANY_HOST"] = "1"
+    os.environ["STWCUT_TRUST_PROXY"] = "1"
+    os.environ["STWCUT_CLIENT_IP_HEADER"] = "CF-Connecting-IP"
     if os.path.exists("/kaggle/working"):
-        data_dir = Path("/kaggle/working/peakcut_data")
+        data_dir = Path("/kaggle/working/stwcut_data")
         data_dir.mkdir(parents=True, exist_ok=True)
-        os.environ.setdefault("PEAKCUT_DATA", str(data_dir))
-    os.environ.setdefault("PEAKCUT_JOB_WORKERS", str(max(2, min(4, os.cpu_count() or 4))))
+        os.environ.setdefault("STWCUT_DATA", str(data_dir))
+    os.environ.setdefault("STWCUT_JOB_WORKERS", str(max(2, min(4, os.cpu_count() or 4))))
 
 
 def display_url(url: str):
     """Print and display the public link for Kaggle."""
     border = "=" * 66
     print("\n" + border, flush=True)
-    print("  PEAKCUT IS RUNNING ON KAGGLE!", flush=True)
+    print("  STWCUT IS RUNNING ON KAGGLE!", flush=True)
     print(f"  Public Web URL: {url}", flush=True)
     print(f"  Local Port:     http://127.0.0.1:{PORT}", flush=True)
     print(border + "\n", flush=True)
@@ -98,13 +98,13 @@ def display_url(url: str):
         display(HTML(f"""
         <div style="padding:16px 20px;border-radius:12px;background:#FFF6F0;border:2px solid #FF8B33;margin:16px 0;font-family:sans-serif;">
             <div style="font-size:18px;font-weight:bold;color:#2D1C13;margin-bottom:8px;">
-                🚀 PeakCut is Live on Kaggle!
+                🚀 STW Cut is Live on Kaggle!
             </div>
             <div style="font-size:14px;color:#5E3A2A;margin-bottom:12px;">
                 Click the button below to open the studio in a new tab:
             </div>
             <a href="{url}" target="_blank" rel="noopener" style="display:inline-block;padding:10px 22px;background:#FF8B33;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:15px;">
-                Open PeakCut Studio →
+                Open STW Cut Studio →
             </a>
             <div style="font-size:12px;color:#8E5E48;margin-top:10px;">
                 Note: Keep this Kaggle notebook running while you work.
@@ -138,7 +138,7 @@ def main():
     except Exception as e:
         print(f"Model check notice: {e}", flush=True)
 
-    print(f"Starting PeakCut server on 127.0.0.1:{PORT}...", flush=True)
+    print(f"Starting STW Cut server on 127.0.0.1:{PORT}...", flush=True)
     server_proc = subprocess.Popen(
         [sys.executable, "-m", "studio.server"],
         stdout=subprocess.PIPE,
@@ -176,7 +176,7 @@ def main():
     display_url(tunnel_url)
 
     def shutdown(sig, frame):
-        print("\nShutting down PeakCut and Cloudflare tunnel...", flush=True)
+        print("\nShutting down STW Cut and Cloudflare tunnel...", flush=True)
         server_proc.terminate()
         tunnel_proc.terminate()
         sys.exit(0)

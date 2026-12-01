@@ -20,9 +20,9 @@ Standalone lightweight API service (`studio/yt_worker.py`) that runs on any Wind
 Copy `.env.example` to `.env` in this folder and set a strong shared secret:
 
 ```env
-PEAKCUT_YT_WORKER_TOKEN=your-long-random-secret-here
-PEAKCUT_YT_WORKER_HOST=0.0.0.0
-PEAKCUT_YT_WORKER_PORT=9100
+STWCUT_YT_WORKER_TOKEN=your-long-random-secret-here
+STWCUT_YT_WORKER_HOST=0.0.0.0
+STWCUT_YT_WORKER_PORT=9100
 ```
 
 *(Optional: drop a valid `cookies.txt` into this folder or `data/cookies.txt` if needed.)*
@@ -61,8 +61,8 @@ curl http://127.0.0.1:9100/healthz
 In `.env` on your **main STW CUT server**:
 
 ```env
-PEAKCUT_YT_WORKER_URL=http://<worker-ip-or-tunnel>:9100
-PEAKCUT_YT_WORKER_TOKEN=your-long-random-secret-here
+STWCUT_YT_WORKER_URL=http://<worker-ip-or-tunnel>:9100
+STWCUT_YT_WORKER_TOKEN=your-long-random-secret-here
 ```
 
 *(Recommended: connect the two machines privately via Tailscale or Cloudflare Tunnel instead of exposing port 9100 publicly, even though every `/yt/*` route requires your Bearer token.)*

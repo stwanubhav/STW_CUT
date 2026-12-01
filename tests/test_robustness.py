@@ -2,7 +2,7 @@
 monitor on a system it cannot fully measure, a recording whose ffmpeg cannot start, and the admin day totals.
 Runs against the code directly, with its own empty data folder: nothing outside it is touched."""
 import os, sys, tempfile, threading, time
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-robust-"); os.environ["DATABASE_URL"] = ""
+os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-robust-"); os.environ["DATABASE_URL"] = ""
 sys.path.insert(0, ".")
 import sqlalchemy as sa
 from studio import admin, auth, creators, ctx, db, live, load
@@ -31,7 +31,7 @@ with ctx.as_user(a.id):
     check("...and the newest line survived the cut", creators.read_log(c["id"], 1)[0]["msg"] == "after the big one")
 
 # ---------------------------------------------------------------- the machine monitor on this computer
-# The processor and memory readings are written per platform. On one PeakCut cannot measure, free memory falls
+# The processor and memory readings are written per platform. On one STW Cut cannot measure, free memory falls
 # back to a fixed 99.0 GB and the processor reads 0 forever, so busy() never fires and the guard that holds new
 # videos back while the machine is full is silently off. These two checks are what notice that.
 try:                      # macOS updates these counts lazily, so wait for them to move rather than assume a gap

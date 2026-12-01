@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /*
- * server.js — start PeakCut (python -m studio.server) with a free Cloudflare
+ * server.js — start STW Cut (python -m studio.server) with a free Cloudflare
  * quick tunnel, on port 5000. Like om.js, but also wires up the AI settings so
  * a saved key is actually used.
  *
- * AI: set PEAKCUT_AI_KEY (and optionally PEAKCUT_AI_PROVIDER / PEAKCUT_AI_MODELS)
+ * AI: set STWCUT_AI_KEY (and optionally STWCUT_AI_PROVIDER / STWCUT_AI_MODELS)
  * in your environment (or in a .env file) before starting. server.js writes
  * these into data/ai.json before launching, so the running app picks them up.
  *
@@ -133,12 +133,12 @@ function loadDotEnv() {
  * Make the AI settings actually present. The app only uses data/ai.json (or
  * .env) — server.js writes the key from the environment into ai.json so the
  * running server really has it. If a key is already saved in ai.json, that is
- * kept unless PEAKCUT_AI_KEY is explicitly given.
+ * kept unless STWCUT_AI_KEY is explicitly given.
  */
 function configureAI() {
-    const provider = (process.env.PEAKCUT_AI_PROVIDER || "").trim().toLowerCase() || "gemini";
-    const model = (process.env.PEAKCUT_AI_MODELS || "").trim() || "gemini-2.5-flash";
-    const key = (process.env.PEAKCUT_AI_KEY || "").trim();
+    const provider = (process.env.STWCUT_AI_PROVIDER || "").trim().toLowerCase() || "gemini";
+    const model = (process.env.STWCUT_AI_MODELS || "").trim() || "gemini-2.5-flash";
+    const key = (process.env.STWCUT_AI_KEY || "").trim();
 
     let existing = {};
     if (fs.existsSync(AI_FILE)) {
@@ -164,9 +164,9 @@ function configureAI() {
     fs.writeFileSync(AI_FILE, JSON.stringify(cfg), "utf8");
 
     if (finalKey.startsWith("PASTE") || !finalKey) {
-        console.warn("\n[AI] No real API key found in data/ai.json or PEAKCUT_AI_KEY.");
+        console.warn("\n[AI] No real API key found in data/ai.json or STWCUT_AI_KEY.");
         console.warn("[AI] AI will NOT work until a key is set. Get one at https://aistudio.google.com/apikey");
-        console.warn("[AI] Then set PEAKCUT_AI_KEY or paste it in Settings -> AI.\n");
+        console.warn("[AI] Then set STWCUT_AI_KEY or paste it in Settings -> AI.\n");
     } else {
         console.log(`[AI] Using ${finalProvider} with model(s): ${finalModels.join(", ")} (key ends ...${finalKey.slice(-4)})`);
     }
@@ -181,7 +181,7 @@ function waitForPort(port, timeoutMs) {
             sock.once("error", () => {
                 sock.destroy();
                 if (Date.now() - start > timeoutMs) {
-                    reject(new Error(`PeakCut did not open port ${port} in time`));
+                    reject(new Error(`STW Cut did not open port ${port} in time`));
                 } else {
                     setTimeout(attempt, 1000);
                 }
@@ -201,15 +201,15 @@ function startApp() {
             stdio: "inherit",
             env: {
                 ...process.env,
-                PEAKCUT_HOST: "0.0.0.0",
-                PEAKCUT_PORT: String(APP_PORT)
+                STWCUT_HOST: "0.0.0.0",
+                STWCUT_PORT: String(APP_PORT)
             }
         }
     );
     app.on("error", error => console.error("Application startup error:", error.message));
     const done = new Promise(resolve => {
         app.on("exit", (code, signal) => {
-            console.log(`PeakCut exited. Code: ${code}, Signal: ${signal}`);
+            console.log(`STW Cut exited. Code: ${code}, Signal: ${signal}`);
             resolve(code ?? 1);
         });
     });
@@ -240,7 +240,7 @@ function startTunnel() {
             if (match && !resolved) {
                 resolved = true;
                 clearTimeout(timer);
-                console.log(`\nPeakCut is public at: ${match[0]}\n`);
+                console.log(`\nSTW Cut is public at: ${match[0]}\n`);
                 resolve({ proc, url: match[0] });
             }
         };
@@ -289,7 +289,7 @@ async function main() {
             throw new Error("cloudflared is not available");
         }
 
-        console.log(`Starting PeakCut on http://localhost:${APP_PORT} ...`);
+        console.log(`Starting STW Cut on http://localhost:${APP_PORT} ...`);
         const app = startApp();
         appProc = app.app;
 

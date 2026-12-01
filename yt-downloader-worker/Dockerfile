@@ -14,8 +14,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY studio studio
 COPY start.py .
 
-ENV PEAKCUT_YT_WORKER_HOST=0.0.0.0 \
-    PEAKCUT_YT_WORKER_PORT=9100 \
+ENV STWCUT_YT_WORKER_HOST=0.0.0.0 \
+    STWCUT_YT_WORKER_PORT=9100 \
     PYTHONUNBUFFERED=1
 
 EXPOSE 9100

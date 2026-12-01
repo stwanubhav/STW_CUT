@@ -6,14 +6,14 @@ from unittest.mock import patch
 
 import numpy as np
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-modes-")
+os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-modes-")
 os.environ.update(
     DATABASE_URL="",
-    PEAKCUT_ACCOUNTS="1",
-    PEAKCUT_PUBLIC_URL="http://127.0.0.1:8765",
-    PEAKCUT_VERIFY_EMAIL="0",
-    PEAKCUT_AI_KEY="",
-    PEAKCUT_AI_MODELS="",
+    STWCUT_ACCOUNTS="1",
+    STWCUT_PUBLIC_URL="http://127.0.0.1:8765",
+    STWCUT_VERIFY_EMAIL="0",
+    STWCUT_AI_KEY="",
+    STWCUT_AI_MODELS="",
 )
 sys.path.insert(0, ".")
 
@@ -180,5 +180,5 @@ check("hashtags maps exam & motivational categories",
 print("ALL PASSED" if not fails else f"{len(fails)} FAILED")
 import shutil  # noqa: E402
 db.engine.dispose()
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["STWCUT_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 _TMP = tempfile.mkdtemp(prefix="stw_cgrade_")
-os.environ["PEAKCUT_DATA"] = _TMP
-os.environ["PEAKCUT_ACCOUNTS"] = "0"
+os.environ["STWCUT_DATA"] = _TMP
+os.environ["STWCUT_ACCOUNTS"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from studio import auth, config, ctx, db, accounts, creators, jobs, render, server  # noqa: E402

@@ -18,7 +18,7 @@ if _SQLITE:
         # WAL: people reading are never held up by someone writing. NORMAL: safe against crashes of the app,
         # without waiting for the disk on every single write.
         cur = conn.cursor()
-        mode = (config.env("PEAKCUT_SQLITE_JOURNAL") or "WAL").upper()
+        mode = (config.env("STWCUT_SQLITE_JOURNAL") or "WAL").upper()
         try:
             cur.execute(f"PRAGMA journal_mode={mode}")
         except Exception:

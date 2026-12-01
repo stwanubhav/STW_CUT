@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hugging Face Spaces [Gradio SDK] entrypoint for PeakCut (CPU-only, no GPU)."""
+"""Hugging Face Spaces [Gradio SDK] entrypoint for STW Cut (CPU-only, no GPU)."""
 import io
 import os
 import platform
@@ -39,7 +39,7 @@ def _pick_data_dir() -> Path:
     """Use mounted /data bucket if writable, otherwise fall back to ./data."""
     bucket = Path("/data")
     if bucket.is_dir():
-        probe = bucket / ".peakcut-write-test"
+        probe = bucket / ".stwcut-write-test"
         try:
             probe.write_text("ok", encoding="utf-8")
             probe.unlink(missing_ok=True)
@@ -54,7 +54,7 @@ def _pick_data_dir() -> Path:
 
 def _configure_sqlite_journal(data_dir: Path):
     """Bucket/FUSE mounts sometimes disallow SQLite WAL mmap; fall back to DELETE if needed."""
-    if os.environ.get("PEAKCUT_SQLITE_JOURNAL"):
+    if os.environ.get("STWCUT_SQLITE_JOURNAL"):
         return
     probe_db = data_dir / ".sqlite-wal-probe.db"
     try:
@@ -65,7 +65,7 @@ def _configure_sqlite_journal(data_dir: Path):
         conn.close()
     except Exception as exc:
         print(f"SQLite WAL unsupported on {data_dir} ({exc}); using DELETE journal mode.", flush=True)
-        os.environ["PEAKCUT_SQLITE_JOURNAL"] = "DELETE"
+        os.environ["STWCUT_SQLITE_JOURNAL"] = "DELETE"
     finally:
         for ext in ("", "-wal", "-shm"):
             Path(str(probe_db) + ext).unlink(missing_ok=True)
@@ -73,20 +73,20 @@ def _configure_sqlite_journal(data_dir: Path):
 
 def main():
     port = os.environ.get("PORT") or os.environ.get("GRADIO_SERVER_PORT") or "7860"
-    data_dir = Path(os.environ["PEAKCUT_DATA"]) if os.environ.get("PEAKCUT_DATA") else _pick_data_dir()
+    data_dir = Path(os.environ["STWCUT_DATA"]) if os.environ.get("STWCUT_DATA") else _pick_data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
     _configure_sqlite_journal(data_dir)
 
     defaults = {
-        "PEAKCUT_HOST": "0.0.0.0",
-        "PEAKCUT_PORT": str(port),
-        "PEAKCUT_DATA": str(data_dir),
-        "PEAKCUT_TRUST_PROXY": "1",
-        "PEAKCUT_ALLOW_ANY_HOST": "1",
-        "PEAKCUT_JOB_WORKERS": "2",
-        "PEAKCUT_MAX_LIVE": "1",
-        "PEAKCUT_BUSY_CPU": "85",
-        "PEAKCUT_MIN_FREE_RAM_GB": "1.5",
+        "STWCUT_HOST": "0.0.0.0",
+        "STWCUT_PORT": str(port),
+        "STWCUT_DATA": str(data_dir),
+        "STWCUT_TRUST_PROXY": "1",
+        "STWCUT_ALLOW_ANY_HOST": "1",
+        "STWCUT_JOB_WORKERS": "2",
+        "STWCUT_MAX_LIVE": "1",
+        "STWCUT_BUSY_CPU": "85",
+        "STWCUT_MIN_FREE_RAM_GB": "1.5",
         "PYTHONUNBUFFERED": "1",
     }
     for k, v in defaults.items():
@@ -94,11 +94,11 @@ def main():
 
     _ensure_deno()
 
-    from studio import server as peakcut_server
+    from studio import server as stwcut_server
     import uvicorn
 
     uvicorn.run(
-        peakcut_server.app,
+        stwcut_server.app,
         host="0.0.0.0",
         port=int(port),
         log_level="warning",

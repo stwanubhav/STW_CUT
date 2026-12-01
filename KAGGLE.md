@@ -1,6 +1,6 @@
-# Running PeakCut on Kaggle (Free CPU)
+# Running STW Cut on Kaggle (Free CPU)
 
-You can run PeakCut 100% free on Kaggle's free CPU tier without any GPU quota or credit card.
+You can run STW Cut 100% free on Kaggle's free CPU tier without any GPU quota or credit card.
 
 ---
 
@@ -11,7 +11,7 @@ You can run PeakCut 100% free on Kaggle's free CPU tier without any GPU quota or
 - **Pre-installed `ffmpeg`**
 - **Up to 12 hours** execution per session
 
-PeakCut's speech-to-text uses an 8-bit quantized ONNX model (`sherpa-onnx`) optimized for CPUs, transcribing roughly **70× faster than real-time** on 4 CPU cores.
+STW Cut's speech-to-text uses an 8-bit quantized ONNX model (`sherpa-onnx`) optimized for CPUs, transcribing roughly **70× faster than real-time** on 4 CPU cores.
 
 ---
 
@@ -26,7 +26,7 @@ PeakCut's speech-to-text uses an 8-bit quantized ONNX model (`sherpa-onnx`) opti
 ---
 
 ### Step 2: Upload or Run the Notebook
-You can either upload [kaggle_peakcut.ipynb](file:///D:/peak/PeakCut-main%20(1)/kaggle_peakcut.ipynb) to Kaggle via **File → Upload notebook**, or simply paste these two cells into your notebook:
+You can either upload [kaggle_stwcut.ipynb](kaggle_stwcut.ipynb) to Kaggle via **File → Upload notebook**, or simply paste these two cells into your notebook:
 
 #### **Cell 1: Setup & Dependencies**
 ```bash
@@ -35,8 +35,8 @@ import os
 if os.path.exists('/kaggle/working'):
     os.chdir('/kaggle/working')
 
-if not os.path.exists('peakcut') and not os.path.exists('studio'):
-    !git clone https://github.com/stwanubhav/stw-cut.git || git clone https://github.com/stwanubhav/
+if not os.path.exists('stwcut') and not os.path.exists('studio'):
+    !git clone https://github.com/stwanubhav/STW_CUT.git || git clone https://github.com/stwanubhav/
     os.chdir('stw-cut')
 elif os.path.exists('stw-cut'):
     os.chdir('stw-cut')
@@ -57,16 +57,16 @@ elif os.path.exists('stw-cut'):
 When you run `!python kaggle_start.py`:
 1. It verifies your internet connection.
 2. It automatically downloads the latest `cloudflared` binary for Linux x86_64.
-3. It sets `PEAKCUT_DATA` to `/kaggle/working/peakcut_data` (giving you ~73 GB of disk space).
-4. It starts the PeakCut server in the background on port `8765`.
+3. It sets `STWCUT_DATA` to `/kaggle/working/stwcut_data` (giving you ~73 GB of disk space).
+4. It starts the STW Cut server in the background on port `8765`.
 5. It opens a secure Cloudflare Tunnel and prints a live URL:
    ```
    ==================================================================
-     PEAKCUT IS RUNNING ON KAGGLE!
+     STWCUT IS RUNNING ON KAGGLE!
      Public Web URL: https://example-random-words.trycloudflare.com
    ==================================================================
    ```
-6. In Kaggle, a button will appear: click **Open PeakCut Studio →** to open your app!
+6. In Kaggle, a button will appear: click **Open STW Cut Studio →** to open your app!
 
 ---
 

@@ -12,8 +12,8 @@ from pathlib import Path
 
 DIRNAME = os.path.dirname(os.path.abspath(__file__))
 
-TUNNEL_NAME = "peakcut"
-HOSTNAME = "peakcut.kdns.fr"
+TUNNEL_NAME = "stwcut"
+HOSTNAME = "stwcut.kdns.fr"
 APP_PORT = 5000
 
 HOME_DIR = os.path.expanduser("~")
@@ -378,7 +378,7 @@ def start_app(tunnel=None):
 
     # Determine Python executable (isolated project venv if present, otherwise current Python)
     py_exec = sys.executable
-    for venv_dir in (".peakcut-venv", "venv", ".venv"):
+    for venv_dir in (".stwcut-venv", "venv", ".venv"):
         candidate = os.path.join(
             DIRNAME, venv_dir, "Scripts", "python.exe"
         ) if os.name == "nt" else os.path.join(DIRNAME, venv_dir, "bin", "python")
@@ -388,7 +388,7 @@ def start_app(tunnel=None):
 
     env = os.environ.copy()
     env["PORT"] = str(APP_PORT)
-    env["PEAKCUT_PORT"] = str(APP_PORT)
+    env["STWCUT_PORT"] = str(APP_PORT)
 
     cmd = [py_exec, APP_FILE]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PeakCut 24x7 Production Server Orchestrator.
+"""STW Cut 24x7 Production Server Orchestrator.
 
 Configured for: http://195.123.189.237:25812
 Usage:
@@ -58,36 +58,36 @@ def configure():
                 key, value = line.split('=', 1)
                 os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
-    server_ip = os.environ.get('PEAKCUT_SERVER_IP', '195.123.189.237')
-    port = os.environ.get('PEAKCUT_PORT') or os.environ.get('SERVER_PORT') or os.environ.get('PORT') or '25812'
+    server_ip = os.environ.get('STWCUT_SERVER_IP', '195.123.189.237')
+    port = os.environ.get('STWCUT_PORT') or os.environ.get('SERVER_PORT') or os.environ.get('PORT') or '25812'
     if not port.isdecimal() or not 1 <= int(port) <= 65535:
         port = '25812'
-    os.environ['PEAKCUT_PORT'] = port
+    os.environ['STWCUT_PORT'] = port
 
-    public_url = os.environ.get('PEAKCUT_PUBLIC_URL') or f'http://{server_ip}:{port}'
-    os.environ['PEAKCUT_PUBLIC_URL'] = public_url
+    public_url = os.environ.get('STWCUT_PUBLIC_URL') or f'http://{server_ip}:{port}'
+    os.environ['STWCUT_PUBLIC_URL'] = public_url
 
     for key, value in {
-        'PEAKCUT_HOST': '0.0.0.0',
-        'PEAKCUT_ALLOW_ANY_HOST': '1',
-        'PEAKCUT_ACCOUNTS': '0',
-        'PEAKCUT_JOB_WORKERS': '2',
-        'PEAKCUT_MAX_LIVE': '2',
-        'PEAKCUT_MAX_LIVE_PER_USER': '2',
-        'PEAKCUT_MAX_JOBS_PER_USER': '4',
-        'PEAKCUT_MAX_UPLOAD_MB': '2048',
-        'PEAKCUT_MAX_VIDEO_HOURS': '0',
-        'PEAKCUT_MAX_LIVE_HOURS': '0',
-        'PEAKCUT_MAX_USER_GB': '0',
-        'PEAKCUT_AUTO_RESTART': '1',
-        'PEAKCUT_CLOUDFLARE_TUNNEL': '0',
+        'STWCUT_HOST': '0.0.0.0',
+        'STWCUT_ALLOW_ANY_HOST': '1',
+        'STWCUT_ACCOUNTS': '0',
+        'STWCUT_JOB_WORKERS': '2',
+        'STWCUT_MAX_LIVE': '2',
+        'STWCUT_MAX_LIVE_PER_USER': '2',
+        'STWCUT_MAX_JOBS_PER_USER': '4',
+        'STWCUT_MAX_UPLOAD_MB': '2048',
+        'STWCUT_MAX_VIDEO_HOURS': '0',
+        'STWCUT_MAX_LIVE_HOURS': '0',
+        'STWCUT_MAX_USER_GB': '0',
+        'STWCUT_AUTO_RESTART': '1',
+        'STWCUT_CLOUDFLARE_TUNNEL': '0',
         'PYTHONUNBUFFERED': '1',
         'PIP_DISABLE_PIP_VERSION_CHECK': '1',
     }.items():
         os.environ.setdefault(key, value)
 
     # Keep temporary files inside the project directory
-    tmp = ROOT / '.peakcut-tmp'
+    tmp = ROOT / '.stwcut-tmp'
     tmp.mkdir(exist_ok=True)
     os.environ['TMPDIR'] = str(tmp)
 
@@ -173,8 +173,8 @@ def _ensure_deno():
 def video_tools():
     for path in (ROOT / 'bin', ROOT / 'ffmpeg/bin', ROOT):
         os.environ['PATH'] = str(path) + os.pathsep + os.environ.get('PATH', '')
-    if os.environ.get('PEAKCUT_FFMPEG_DIR'):
-        os.environ['PATH'] = os.environ['PEAKCUT_FFMPEG_DIR'] + os.pathsep + os.environ['PATH']
+    if os.environ.get('STWCUT_FFMPEG_DIR'):
+        os.environ['PATH'] = os.environ['STWCUT_FFMPEG_DIR'] + os.pathsep + os.environ['PATH']
 
     _ensure_deno()
 
@@ -285,7 +285,7 @@ def cloudflare_tunnel(port):
 
 def main():
     if sys.version_info < (3, 10):
-        raise RuntimeError('PeakCut needs Python 3.10 or newer.')
+        raise RuntimeError('STW Cut needs Python 3.10 or newer.')
 
     configure()
 
@@ -293,7 +293,7 @@ def main():
     if os.name == 'posix':
         try:
             import fcntl
-            lock = (ROOT / '.peakcut-start.lock').open('a')
+            lock = (ROOT / '.stwcut-start.lock').open('a')
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             os.set_inheritable(lock.fileno(), True)
         except Exception:
@@ -302,13 +302,13 @@ def main():
     video_tools()
     install_requirements()
 
-    port = int(os.environ.get('PEAKCUT_PORT', '25812'))
-    public_url = os.environ.get('PEAKCUT_PUBLIC_URL', f'http://195.123.189.237:{port}')
+    port = int(os.environ.get('STWCUT_PORT', '25812'))
+    public_url = os.environ.get('STWCUT_PUBLIC_URL', f'http://195.123.189.237:{port}')
     env = dict(os.environ,
-               PEAKCUT_HOST='0.0.0.0',
-               PEAKCUT_PORT=str(port),
-               PEAKCUT_PUBLIC_URL=public_url,
-               PEAKCUT_ALLOW_ANY_HOST='1')
+               STWCUT_HOST='0.0.0.0',
+               STWCUT_PORT=str(port),
+               STWCUT_PUBLIC_URL=public_url,
+               STWCUT_ALLOW_ANY_HOST='1')
 
     # Pre-download English speech model if needed
     try:
@@ -322,28 +322,28 @@ def main():
 
     # Optional Cloudflare tunnel
     tunnel = None
-    if os.environ.get('PEAKCUT_CLOUDFLARE_TUNNEL', '0') == '1':
+    if os.environ.get('STWCUT_CLOUDFLARE_TUNNEL', '0') == '1':
         tunnel, tunnel_url = cloudflare_tunnel(port)
         if tunnel_url:
             public_url = tunnel_url
-            env['PEAKCUT_PUBLIC_URL'] = tunnel_url
+            env['STWCUT_PUBLIC_URL'] = tunnel_url
 
     print('\n' + '=' * 68, flush=True)
-    print('  PEAKCUT STUDIO 24x7 SERVER IS STARTING!', flush=True)
+    print('  STWCUT STUDIO 24x7 SERVER IS STARTING!', flush=True)
     print(f'  Web Address: {public_url}', flush=True)
     print(f'  Bound Port:  0.0.0.0:{port}', flush=True)
     print('  24x7 Mode:   Active (Auto-Restarts on crash or failure)', flush=True)
     print('=' * 68 + '\n', flush=True)
 
     # Accounts admin grant if accounts enabled
-    if os.environ.get('PEAKCUT_ACCOUNTS') == '1':
-        admin_email = os.environ.get('PEAKCUT_ADMIN_EMAIL', 'stwanubhav@gmail.com')
+    if os.environ.get('STWCUT_ACCOUNTS') == '1':
+        admin_email = os.environ.get('STWCUT_ADMIN_EMAIL', 'stwanubhav@gmail.com')
         try:
             subprocess.run([str(PYTHON), '-m', 'studio.admin', 'grant', admin_email], env=env, check=False)
         except Exception:
             pass
 
-    auto_restart = os.environ.get('PEAKCUT_AUTO_RESTART', '1') in ('1', 'true', 'yes')
+    auto_restart = os.environ.get('STWCUT_AUTO_RESTART', '1') in ('1', 'true', 'yes')
     shutdown_requested = False
 
     server_proc = None
@@ -351,7 +351,7 @@ def main():
     def _shutdown(sig=None, frame=None):
         nonlocal shutdown_requested
         shutdown_requested = True
-        print('\n[24x7 Monitor] Stopping PeakCut server gracefully...', flush=True)
+        print('\n[24x7 Monitor] Stopping STW Cut server gracefully...', flush=True)
         if server_proc and server_proc.poll() is None:
             server_proc.terminate()
         if tunnel and tunnel.poll() is None:

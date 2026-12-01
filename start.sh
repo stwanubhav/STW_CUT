@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PeakCut 24x7 Server Runner for Linux VPS / Dedicated Server
+# STW Cut 24x7 Server Runner for Linux VPS / Dedicated Server
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 cd "$DIR"
 
 echo "=================================================================="
-echo " Starting PeakCut Studio 24x7"
+echo " Starting STW Cut Studio 24x7"
 echo " Server Address: http://195.123.189.237:25812"
 echo "=================================================================="
 

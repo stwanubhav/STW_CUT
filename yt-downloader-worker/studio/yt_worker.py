@@ -3,9 +3,9 @@
 and streams back metadata, transcripts, audio, full videos, or trimmed clip sections.
 
 Run with:  python -m studio.yt_worker
-Settings:  PEAKCUT_YT_WORKER_TOKEN=<shared secret>
-           PEAKCUT_YT_WORKER_PORT (9100), PEAKCUT_YT_WORKER_HOST (0.0.0.0)
-           (Optionally PEAKCUT_YT_PROXY / PEAKCUT_YT_FORCE_IPV4 / cookies.txt on this worker)
+Settings:  STWCUT_YT_WORKER_TOKEN=<shared secret>
+           STWCUT_YT_WORKER_PORT (9100), STWCUT_YT_WORKER_HOST (0.0.0.0)
+           (Optionally STWCUT_YT_PROXY / STWCUT_YT_FORCE_IPV4 / cookies.txt on this worker)
 
 It holds nothing permanently: no accounts, no database, and each downloaded temp folder is deleted as soon as
 the file finishes streaming back to the main server."""
@@ -25,11 +25,11 @@ from starlette.background import BackgroundTask
 
 from . import media
 
-TOKEN = (os.environ.get("PEAKCUT_YT_WORKER_TOKEN") or os.environ.get("YT_WORKER_TOKEN") or "").strip()
-PORT = int(os.environ.get("PEAKCUT_YT_WORKER_PORT", "9100"))
-HOST = os.environ.get("PEAKCUT_YT_WORKER_HOST", "0.0.0.0")
+TOKEN = (os.environ.get("STWCUT_YT_WORKER_TOKEN") or os.environ.get("YT_WORKER_TOKEN") or "").strip()
+PORT = int(os.environ.get("STWCUT_YT_WORKER_PORT", "9100"))
+HOST = os.environ.get("STWCUT_YT_WORKER_HOST", "0.0.0.0")
 
-# Prevent this worker from ever forwarding requests back to itself if .env contains PEAKCUT_YT_WORKER_URL.
+# Prevent this worker from ever forwarding requests back to itself if .env contains STWCUT_YT_WORKER_URL.
 media._FORCE_LOCAL = True
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -38,7 +38,7 @@ _slock = threading.Lock()
 
 
 def _auth(request: Request):
-    tok = (os.environ.get("PEAKCUT_YT_WORKER_TOKEN") or os.environ.get("YT_WORKER_TOKEN") or TOKEN).strip()
+    tok = (os.environ.get("STWCUT_YT_WORKER_TOKEN") or os.environ.get("YT_WORKER_TOKEN") or TOKEN).strip()
     if not tok or not hmac.compare_digest(request.headers.get("authorization", ""), "Bearer " + tok):
         raise HTTPException(401, "Unauthorized: invalid or missing worker token.")
 
@@ -188,8 +188,8 @@ async def yt_section(request: Request, body: dict = Body(...)):
 
 
 def main():
-    if not (os.environ.get("PEAKCUT_YT_WORKER_TOKEN") or TOKEN):
-        raise SystemExit("Set PEAKCUT_YT_WORKER_TOKEN: the YouTube downloader worker refuses to start without a shared secret.")
+    if not (os.environ.get("STWCUT_YT_WORKER_TOKEN") or TOKEN):
+        raise SystemExit("Set STWCUT_YT_WORKER_TOKEN: the YouTube downloader worker refuses to start without a shared secret.")
     print(f"STW CUT YouTube downloader worker ready on http://{HOST}:{PORT}", flush=True)
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
 

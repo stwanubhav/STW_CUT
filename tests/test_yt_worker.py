@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 _TMP = tempfile.mkdtemp(prefix="stw_ytw_")
-os.environ["PEAKCUT_DATA"] = _TMP
-os.environ["PEAKCUT_YT_WORKER_TOKEN"] = "test-secret-token-123"
-os.environ["PEAKCUT_YT_WORKER_URL"] = "http://yt-worker.test"
+os.environ["STWCUT_DATA"] = _TMP
+os.environ["STWCUT_YT_WORKER_TOKEN"] = "test-secret-token-123"
+os.environ["STWCUT_YT_WORKER_URL"] = "http://yt-worker.test"
 
 import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -31,8 +31,8 @@ class YtWorkerTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        os.environ.pop("PEAKCUT_YT_WORKER_URL", None)
-        os.environ.pop("PEAKCUT_YT_WORKER_TOKEN", None)
+        os.environ.pop("STWCUT_YT_WORKER_URL", None)
+        os.environ.pop("STWCUT_YT_WORKER_TOKEN", None)
         shutil.rmtree(_TMP, ignore_errors=True)
 
     def test_1_auth_and_url_validation(self):

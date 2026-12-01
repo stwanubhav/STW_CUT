@@ -1,5 +1,5 @@
 ---
-title: PeakCut
+title: STW Cut
 emoji: 🎬
 colorFrom: yellow
 colorTo: red
@@ -8,6 +8,6 @@ app_port: 7860
 pinned: false
 ---
 
-# PeakCut (CPU Edition)
+# STW Cut (CPU Edition)
 
 Turn long videos and live streams into captioned vertical Shorts on CPU only.

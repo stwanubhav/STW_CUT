@@ -1,4 +1,4 @@
-# PeakCut for Hugging Face Spaces (CPU-only, no GPU)
+# STW Cut for Hugging Face Spaces (CPU-only, no GPU)
 FROM python:3.11-slim
 
 RUN apt-get update \
@@ -25,15 +25,15 @@ USER user
 
 ENV HOME=/home/user \
     PATH="/home/user/.local/bin:${PATH}" \
-    PEAKCUT_DATA=/home/user/app/data \
-    PEAKCUT_HOST=0.0.0.0 \
-    PEAKCUT_PORT=7860 \
-    PEAKCUT_TRUST_PROXY=1 \
-    PEAKCUT_ALLOW_ANY_HOST=1 \
-    PEAKCUT_JOB_WORKERS=2 \
-    PEAKCUT_MAX_LIVE=1 \
-    PEAKCUT_BUSY_CPU=85 \
-    PEAKCUT_MIN_FREE_RAM_GB=1.5 \
+    STWCUT_DATA=/home/user/app/data \
+    STWCUT_HOST=0.0.0.0 \
+    STWCUT_PORT=7860 \
+    STWCUT_TRUST_PROXY=1 \
+    STWCUT_ALLOW_ANY_HOST=1 \
+    STWCUT_JOB_WORKERS=2 \
+    STWCUT_MAX_LIVE=1 \
+    STWCUT_BUSY_CPU=85 \
+    STWCUT_MIN_FREE_RAM_GB=1.5 \
     PYTHONUNBUFFERED=1
 
 EXPOSE 7860

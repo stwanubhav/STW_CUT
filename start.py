@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PeakCut Entrypoint. Delegates to server.py."""
+"""STW Cut Entrypoint. Delegates to server.py."""
 import runpy
 from pathlib import Path
 
