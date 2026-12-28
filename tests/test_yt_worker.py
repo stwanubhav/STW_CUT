@@ -148,6 +148,24 @@ class YtWorkerTests(unittest.TestCase):
 
         self.assertEqual(real_use_worker("https://twitch.tv/streamer"), False)
 
+    def test_3_worker_429_falls_back_to_local_without_pausing(self):
+        url = "https://www.youtube.com/watch?v=QpI5TqlYWy4"
+        media.clear_youtube_pause()
+
+        def failing_worker(*args, **kwargs):
+            media._raise_worker_err(url, 429, "YouTube blocked the remote worker IP")
+
+        with patch.object(media, "_worker_url", return_value="http://blocked-worker.test"), \
+             patch.object(media, "_worker_json", side_effect=failing_worker), \
+             patch.object(media, "_yt_call", return_value={
+                 "title": "Fallback Video", "uploader": "Ch", "duration": 120,
+                 "is_live": False, "thumbnail": "", "_type": "video",
+             }) as local_call:
+            got = media.info(url)
+            self.assertEqual(got["title"], "Fallback Video")
+            self.assertEqual(local_call.call_count, 1)
+            self.assertFalse(media.youtube_paused())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

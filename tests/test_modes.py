@@ -154,7 +154,8 @@ ORIGIN = {"Origin": "http://127.0.0.1:8765"}
 st = cl.get("/api/status").json()
 check("status exposes viral, exam, motivational, montage modes",
       set((st.get("modes") or {}).keys()), {"viral", "exam", "motivational", "montage"})
-check("status exposes clip_defaults", st.get("clip_defaults"), {"mode": "viral", "style": "bounce", "color_grade": False})
+check("status exposes clip_defaults", st.get("clip_defaults"),
+      {"mode": "viral", "style": "bounce", "caption_pos": "auto", "random_captions": False, "color_grade": False})
 
 r_set = cl.put("/api/settings", json={"mode": "exam", "style": "hype"}, headers=ORIGIN)
 check("PUT /api/settings saves default mode and style",

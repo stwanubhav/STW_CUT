@@ -632,9 +632,14 @@ def status(request: Request):
             "tour": not s["tour_done"],
             "clip_defaults": {"mode": brain.mode_id(s.get("mode")),
                               "style": s.get("style") if s.get("style") in render.STYLES else "bounce",
+                              "caption_pos": s.get("caption_pos") if s.get("caption_pos") in render.CAPTION_POSITIONS else "auto",
+                              "random_captions": bool(s.get("random_captions")),
                               "color_grade": bool(s.get("color_grade"))},
+            "server": load.brief() if me_.is_admin else None,
             "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
-            "styles": {k: v["label"] for k, v in render.STYLES.items()}, "layouts": render.LAYOUTS,
+            "styles": {k: v["label"] for k, v in render.STYLES.items()},
+            "caption_positions": render.CAPTION_POSITIONS,
+            "layouts": render.LAYOUTS,
             "modes": brain.modes_public(), "speech": _speech_brief()}
 
 
@@ -1679,6 +1684,12 @@ def storage_get(request: Request):
     from . import storage
     _admin(request)
     return storage.info(_on_this_computer(request))
+
+
+@app.get("/api/server")
+def server_get(request: Request):
+    _admin(request)
+    return load.server_info()
 
 
 @app.post("/api/storage/open")

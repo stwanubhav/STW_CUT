@@ -80,7 +80,9 @@ def main() -> int:
                 ("clipping modes: viral, exam, motivational, and montage", ["tests/test_modes.py"]),
                 ("montage edit mode: beat analysis, separation, planner & render", ["tests/test_montage.py"]),
                 ("color grading toggle across options, creators & render", ["tests/test_color_grade.py"]),
-                ("remote youtube downloader worker (studio.yt_worker)", ["tests/test_yt_worker.py"])]
+                ("remote youtube downloader worker (studio.yt_worker)", ["tests/test_yt_worker.py"]),
+                ("server info section (CPU, GPU, RAM & storage telemetry)", ["tests/test_server_info.py"]),
+                ("randomize caption style & placement toggle", ["tests/test_random_captions.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)
             r = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")

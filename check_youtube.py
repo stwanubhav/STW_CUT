@@ -79,21 +79,34 @@ def main():
         print(f"[OK] Checking configured YouTube worker: {worker_url}")
         import httpx
         headers = {"Authorization": f"Bearer {worker_tok}"} if worker_tok else {}
+        worker_ok = False
         try:
             hz = httpx.get(worker_url + "/healthz", timeout=10.0).json()
             print(f"[OK] Worker healthz: {hz}")
             info = httpx.post(worker_url + "/yt/info", json={"url": url}, headers=headers, timeout=45.0)
-            info.raise_for_status()
-            meta = info.json()
-            print(f"[SUCCESS] Worker fetched metadata: {meta.get('title')} ({meta.get('duration')}s)")
-            aud = httpx.post(worker_url + "/yt/audio", json={"url": url}, headers=headers, timeout=120.0)
-            aud.raise_for_status()
-            print(f"[SUCCESS] Worker streamed audio: {aud.headers.get('x-filename')} ({len(aud.content) / 1024:.1f} KB)")
-            print("\nRESULT: REMOTE YOUTUBE WORKER LINK IS WORKING!")
-            return
+            if info.status_code >= 400:
+                detail = ""
+                try:
+                    detail = info.json().get("detail", "")
+                except Exception:
+                    detail = info.text[:300]
+                print(f"[FAIL] Remote worker returned HTTP {info.status_code}: {detail}")
+                if not hz.get("has_cookies"):
+                    print("       -> Worker has has_cookies=False and YouTube blocked its IP.")
+                    print("          Add a valid cookies.txt (or STWCUT_YT_PROXY) on the worker host.")
+            else:
+                meta = info.json()
+                print(f"[SUCCESS] Worker fetched metadata: {meta.get('title')} ({meta.get('duration')}s)")
+                aud = httpx.post(worker_url + "/yt/audio", json={"url": url}, headers=headers, timeout=120.0)
+                aud.raise_for_status()
+                print(f"[SUCCESS] Worker streamed audio: {aud.headers.get('x-filename')} ({len(aud.content) / 1024:.1f} KB)")
+                print("\nRESULT: REMOTE YOUTUBE WORKER LINK IS WORKING!")
+                worker_ok = True
         except Exception as exc:
             print(f"[FAIL] Remote YouTube worker check failed: {exc}")
-            sys.exit(1)
+        if worker_ok:
+            return
+        print("\n--- Testing direct local yt-dlp fallback on THIS machine ---")
 
     # 1. Check yt-dlp library
     try:

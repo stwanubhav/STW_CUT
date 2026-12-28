@@ -14,7 +14,7 @@ def _root() -> Path:
 
 _lock = threading.RLock()
 
-DEFAULTS = {"name": "", "channel": "", "style": "bounce", "layout": "blur", "captions": True, "color_grade": False, "min_len": 15, "max_len": 60,
+DEFAULTS = {"name": "", "channel": "", "style": "bounce", "caption_pos": "auto", "layout": "blur", "captions": True, "random_captions": False, "color_grade": False, "min_len": 15, "max_len": 60,
             "max_clips": 6, "min_score": 80, "auto_watch": False, "buffer_min": 20, "live_per_hour": 4, "ai_every_min": 3, "ai_only_on_spike": True, "auto_jump_pct": 60,
             "plan": "free", "decide_mode": "both", "must_clip_min": 0, "min_gap_min": 2,
             "game": "", "hook_text": "", "description_text": "",
@@ -70,7 +70,7 @@ def root(cid) -> Path:
 def _clean(data: dict) -> dict:
     out = {}
     for k in DEFAULTS:
-        if k in ("captions", "color_grade"):
+        if k in ("captions", "color_grade", "random_captions"):
             if k in data:
                 if not isinstance(data[k], bool):
                     raise ValueError(f"{k.replace('_', ' ').title()} must be on or off.")
@@ -106,6 +106,12 @@ def _clean(data: dict) -> dict:
         elif k == "mode":
             from . import brain
             v = brain.mode_id(v)
+        elif k == "style":
+            from . import render
+            v = v if v in render.STYLES else DEFAULTS["style"]
+        elif k == "caption_pos":
+            from . import render
+            v = v if v in render.CAPTION_POSITIONS else DEFAULTS["caption_pos"]
         else:
             v = str(v).strip()[:300]
         out[k] = v

@@ -108,8 +108,9 @@ _by_user: dict = {}                       # user -> {job id: job}: listing one p
 _lock = threading.RLock()
 on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first finishes
 
-DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
-            "range_start": None, "range_end": None, "captions": True, "color_grade": False, "hook_text": "", "description_text": "",
+DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "caption_pos": "auto",
+            "layout": "blur", "quality": 720, "range_start": None, "range_end": None,
+            "captions": True, "random_captions": False, "color_grade": False, "hook_text": "", "description_text": "",
             "lang": "en", "mode": "viral"}   # lang: spoken language; mode: viral | exam | motivational | montage
 
 
@@ -120,7 +121,7 @@ def clean_options(options) -> dict:
     """Only known settings, each inside its allowed range. Raises ValueError on nonsense."""
     out = {}
     for k, v in (options if isinstance(options, dict) else {}).items():
-        if k in ("captions", "color_grade"):
+        if k in ("captions", "random_captions", "color_grade"):
             if not isinstance(v, bool):
                 raise ValueError(f"{k.replace('_', ' ').title()} must be on or off.")
             out[k] = v
@@ -135,6 +136,8 @@ def clean_options(options) -> dict:
             v = max(lo, min(hi, int(float(v))))
         elif k == "style":
             v = v if v in render.STYLES else DEFAULTS["style"]
+        elif k == "caption_pos":
+            v = v if v in render.CAPTION_POSITIONS else DEFAULTS["caption_pos"]
         elif k == "layout":
             v = v if v in render.LAYOUTS else DEFAULTS["layout"]
         elif k == "lang":
@@ -237,6 +240,8 @@ def _load_file(f: Path, uid: str):
     job.setdefault("creator", None)
     job.setdefault("options", {}).setdefault("captions", True)
     job["options"].setdefault("color_grade", False)
+    job["options"].setdefault("random_captions", False)
+    job["options"].setdefault("caption_pos", "auto")
     if job.get("source_path"):
         job["source_path"] = _remap(job["source_path"], f.parent)
     if job.get("source", {}).get("path"):
@@ -250,6 +255,7 @@ def _load_file(f: Path, uid: str):
     for c in job.get("clips", []):
         c.setdefault("captions", job["options"]["captions"])
         c.setdefault("color_grade", job["options"]["color_grade"])
+        c.setdefault("caption_pos", job["options"]["caption_pos"])
         if c.get("src"):
             c["src"] = _remap(c["src"], f.parent / "clips")
         if c.get("status") in ("rendering", "queued"):
@@ -319,7 +325,7 @@ def create(source: dict, options: dict, enqueue=True, creator=None, kind="video"
     c = creators.get(creator) if creator else None
     if c:
         d = creators.root(c["id"]) / ("live" if kind == "live" else "videos") / jid
-        base = {**DEFAULTS, **{k: c[k] for k in ("max_clips", "min_len", "max_len", "style", "layout", "captions", "color_grade", "lang", "mode") if k in c},
+        base = {**DEFAULTS, **{k: c[k] for k in ("max_clips", "min_len", "max_len", "style", "caption_pos", "layout", "captions", "random_captions", "color_grade", "lang", "mode") if k in c},
                 "hook_text": creators.clean_hook(c.get("hook_text")),
                 "description_text": creators.clean_description(c.get("description_text"))}
     else:
@@ -327,6 +333,8 @@ def create(source: dict, options: dict, enqueue=True, creator=None, kind="video"
         s = accounts.settings()
         d, base, creator = config.user_dir(ctx.uid()) / "jobs" / jid, {**DEFAULTS, "mode": brain.mode_id(s.get("mode")),
                                                                       "style": s.get("style") if s.get("style") in render.STYLES else DEFAULTS["style"],
+                                                                      "caption_pos": s.get("caption_pos") if s.get("caption_pos") in render.CAPTION_POSITIONS else DEFAULTS["caption_pos"],
+                                                                      "random_captions": bool(s.get("random_captions")),
                                                                       "color_grade": bool(s.get("color_grade"))}, None
     opts = {**base, **clean_options(options)}
     if opts["min_len"] >= opts["max_len"]:
@@ -397,13 +405,15 @@ def request_render(jid, cid, changes: dict):
         raise ValueError("Those times aren't valid.")
     if not 3 <= new["end"] - new["start"] <= 180:
         raise ValueError("A clip can be 3 to 180 seconds long.")
-    for k in ("hook", "title", "description", "style", "layout"):
+    for k in ("hook", "title", "description", "style", "caption_pos", "layout"):
         if k in changes:
             new[k] = str(changes[k])[:{"hook": 60, "title": 100, "description": 2000}.get(k, 20)]
     if "hashtags" in changes:
         new["hashtags"] = clean_hashtags(changes["hashtags"])
     if new.get("style") not in render.STYLES:
         new["style"] = DEFAULTS["style"]
+    if new.get("caption_pos") not in render.CAPTION_POSITIONS:
+        new["caption_pos"] = DEFAULTS["caption_pos"]
     if new.get("layout") not in render.LAYOUTS:
         new["layout"] = DEFAULTS["layout"]
     clip.update(new, status="queued")
@@ -703,6 +713,19 @@ def _facecam(job) -> list | None:
     return job["facecam"]
 
 
+def apply_caption_appearance(clip: dict, opts: dict, used_pairs: set | None = None):
+    """Assign caption style and placement; randomize both per clip when opts['random_captions'] is enabled."""
+    caps_on = opts.get("captions", True)
+    if caps_on and opts.get("random_captions"):
+        style, caption_pos = render.pick_random_captions(used_pairs)
+        if used_pairs is not None:
+            used_pairs.add((style, caption_pos))
+    else:
+        style = opts.get("style") if opts.get("style") in render.STYLES else DEFAULTS["style"]
+        caption_pos = opts.get("caption_pos") if opts.get("caption_pos") in render.CAPTION_POSITIONS else DEFAULTS["caption_pos"]
+    clip.update(style=style, caption_pos=caption_pos, captions=caps_on)
+
+
 def _run_job(job):
     import math
     from concurrent.futures import ThreadPoolExecutor
@@ -978,10 +1001,12 @@ def _run_job(job):
                     keep.append(c)
             found = keep
         for c in found:
+            used_cap = {(k.get("style"), k.get("caption_pos")) for k in job["clips"]}
             c.update(id=f"clip{len(job['clips']) + 1:02d}", start=round(c["start"] + shift, 2),
-                     end=round(c["end"] + shift, 2), style=o["style"], layout=o["layout"],
-                     captions=o.get("captions", True), color_grade=bool(o.get("color_grade", False)),
+                     end=round(c["end"] + shift, 2), layout=o["layout"],
+                     color_grade=bool(o.get("color_grade", False)),
                      status="queued", version=0)
+            apply_caption_appearance(c, o, used_cap)
             if o.get("hook_text"):        # the person's own big text, on every clip, in place of the AI's
                 c["hook"] = o["hook_text"]
             if o.get("description_text"):  # ...and their own description, exactly as written
@@ -1047,12 +1072,14 @@ def _run_job(job):
                 "highlight_words": [],
                 "reason": f"{len(plan['shots'])} highlights cut on {plan['bpm']} BPM cues (start {plan['music_start_seconds']}s)",
                 "style": o["style"],
+                "caption_pos": o.get("caption_pos", "auto"),
                 "layout": o["layout"],
                 "captions": o.get("captions", True),
                 "color_grade": bool(o.get("color_grade", False)),
                 "status": "queued",
                 "version": 0,
             }
+            apply_caption_appearance(mc, o)
             if o.get("description_text"):
                 mc["fixed_description"] = True
             else:

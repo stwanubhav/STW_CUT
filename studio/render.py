@@ -1,4 +1,5 @@
 """Turns a time range into a vertical clip: 9:16 layout, bouncy word captions, hook title, cover."""
+import random
 import re
 import shutil
 import subprocess
@@ -19,6 +20,15 @@ STYLES = {
     "clean": {"label": "Clean", "font": "Poppins ExtraBold", "size": 100, "base": "FFFFFF", "active": "6BD7FF",
               "strong": "FFFFFF", "outline": 5, "pop": 106, "upper": False, "per": 4},
 }
+CAPTION_POSITIONS = {
+    "auto": "Default",
+    "top": "Top",
+    "upper": "Upper mid",
+    "center": "Middle",
+    "lower": "Lower mid",
+    "bottom": "Bottom",
+}
+RANDOM_CAPTION_POSITIONS = ("top", "upper", "center", "lower", "bottom")
 HOOK = {"font": "Poppins ExtraBold", "size": 96, "ink": "14100E", "box": "FFFFFF", "pad_x": 36, "pad_y": 22, "radius": 26,
         "max_w": 900}
 FONT_FILES = {"Poppins ExtraBold": "Poppins-ExtraBold.ttf", "Anton": "Anton-Regular.ttf", "Archivo Black": "ArchivoBlack-Regular.ttf"}
@@ -298,6 +308,30 @@ def _hook_y(layout, hook_y, facecam=None):
     return hook_y
 
 
+def resolve_caption_y(hook_y: int, default_cap_y: int, caption_pos: str = "auto") -> int:
+    """Resolve vertical caption anchor in 1080x1920, keeping clear of top hook boxes and bottom app chrome."""
+    pos = (caption_pos or "auto").strip().lower()
+    if pos in ("", "auto") or pos not in CAPTION_POSITIONS:
+        return int(default_cap_y)
+    safe_min = min(1480, int(hook_y) + 210)
+    targets = {
+        "top": max(safe_min, 560),
+        "upper": max(safe_min + 40, 780),
+        "center": max(safe_min + 60, 980),
+        "lower": 1360,
+        "bottom": 1620,
+    }
+    return min(1660, int(targets.get(pos, default_cap_y)))
+
+
+def pick_random_captions(used=()) -> tuple[str, str]:
+    """Pick a random (style, caption_pos) combination, avoiding repeats already seen in the same video."""
+    pool = [(s, p) for s in STYLES for p in RANDOM_CAPTION_POSITIONS]
+    used_set = set(used or ())
+    fresh = [pair for pair in pool if pair not in used_set]
+    return random.choice(fresh or pool)
+
+
 _nvenc_ok = None
 _qsv_ok = None
 X264_PRESET = (config.env("STWCUT_X264_PRESET") or "superfast").strip() or "superfast"
@@ -318,6 +352,7 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
     if layout == "gameplay" and not (face and len(face) == 4):
         layout = "crop"     # no webcam found: the game fills the screen, which is still the right shape
     hook_y = _hook_y(layout, hook_y, face)
+    cap_y = resolve_caption_y(hook_y, cap_y, clip.get("caption_pos", "auto"))
     ass = build_ass(words if clip.get("captions", True) else [], start, end, clip.get("hook", ""), clip.get("style", "bounce"),
                     clip.get("highlight_words", []), hook_y, cap_y)
     # The clip is made in a short work folder and moved into place afterwards. The caption step of ffmpeg cannot
@@ -418,6 +453,7 @@ def render_montage(shot_sources: list[dict], music_wav: Path, music_start: float
     if layout == "gameplay" and not (face and len(face) == 4):
         layout = "crop"
     hook_y = _hook_y(layout, hook_y, face)
+    cap_y = resolve_caption_y(hook_y, cap_y, clip.get("caption_pos", "auto"))
     ass = build_ass(words if clip.get("captions", True) else [], 0.0, dur, clip.get("hook", ""),
                     clip.get("style", "bounce"), clip.get("highlight_words", []), hook_y, cap_y)
     work = Path(tempfile.mkdtemp(prefix="pk")).resolve()

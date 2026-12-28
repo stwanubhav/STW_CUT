@@ -12,9 +12,9 @@ from pathlib import Path
 
 DIRNAME = os.path.dirname(os.path.abspath(__file__))
 
-TUNNEL_NAME = "stwcut"
-HOSTNAME = "stwcut.kdns.fr"
-APP_PORT = 5000
+TUNNEL_NAME = "doughtdesk"
+HOSTNAME = "doughtdesk.kdns.fr"
+APP_PORT = 8000
 
 HOME_DIR = os.path.expanduser("~")
 CLOUDFLARED_DIR = os.path.join(HOME_DIR, ".cloudflared")

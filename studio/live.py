@@ -646,10 +646,12 @@ class Session:
 
     def _add_clip(self, c):
         self.n += 1
-        c.update(id=f"clip{self.n:03d}", style=self.settings["style"], layout=self.settings["layout"],
-                 captions=self.job["options"].get("captions", True),
+        opts = {**self.settings, **self.job.get("options", {})}
+        used_cap = {(k.get("style"), k.get("caption_pos")) for k in self.job.get("clips", [])}
+        c.update(id=f"clip{self.n:03d}", layout=self.settings["layout"],
                  color_grade=bool(self.job["options"].get("color_grade", False)),
                  status="queued", version=0, made_at=time.time())
+        jobs.apply_caption_appearance(c, opts, used_cap)
         if self.job["options"].get("hook_text"):      # the person's own big text, in place of the AI's
             c["hook"] = self.job["options"]["hook_text"]
         if self.job["options"].get("description_text"):

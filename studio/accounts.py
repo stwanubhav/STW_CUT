@@ -25,7 +25,8 @@ _states: dict = {}   # one-time values for the connect redirects: state -> (user
 SECRET_KEYS = ("discord_webhook", "telegram_token")
 SETTING_DEFAULTS = {"discord_webhook": "", "telegram_token": "", "telegram_chat": "", "paused": False,
                     "digest_hour": 8, "last_digest": "", "tour_done": False,
-                    "mode": "viral", "style": "bounce", "color_grade": False}
+                    "mode": "viral", "style": "bounce", "caption_pos": "auto",
+                    "color_grade": False, "random_captions": False}
 
 YT_SCOPES = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
 IG = "https://graph.instagram.com"
@@ -251,7 +252,7 @@ def save_settings(patch: dict) -> dict:
         for k, v in patch.items():
             if k not in SETTING_DEFAULTS:
                 continue
-            if k in ("paused", "tour_done", "color_grade"):
+            if k in ("paused", "tour_done", "color_grade", "random_captions"):
                 v = bool(v)
             elif k == "digest_hour":
                 v = max(0, min(23, int(v)))
@@ -261,6 +262,9 @@ def save_settings(patch: dict) -> dict:
             elif k == "style":
                 from . import render
                 v = v if v in render.STYLES else "bounce"
+            elif k == "caption_pos":
+                from . import render
+                v = v if v in render.CAPTION_POSITIONS else "auto"
             else:
                 v = str(v).strip()[:300]
                 if k == "discord_webhook" and v and not v.startswith("https://discord.com/api/webhooks/"):

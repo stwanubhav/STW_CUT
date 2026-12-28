@@ -143,7 +143,7 @@ def _ydl(opts):
     return yt_dlp.YoutubeDL(merged)
 
 
-_YT_RETRYABLE = re.compile(r"403|forbidden|no video formats|requested format|failed to extract", re.I)
+_YT_RETRYABLE = re.compile(r"403|429|forbidden|no video formats|requested format|failed to extract|not a bot|confirm you.?re not|sign in to confirm", re.I)
 
 _FORCE_LOCAL = False   # set to True inside studio.yt_worker so it never forwards to itself
 
@@ -160,8 +160,24 @@ def _worker_token() -> str:
     return (os.environ.get("STWCUT_YT_WORKER_TOKEN") or getattr(config, "YT_WORKER_TOKEN", "") or "").strip()
 
 
+def _worker_fallback_enabled() -> bool:
+    import os
+    return (os.environ.get("STWCUT_YT_WORKER_FALLBACK", "1") or "1").strip() != "0"
+
+
 def _use_worker(url: str) -> bool:
     return bool(_worker_url() and is_youtube(url))
+
+
+def _via_worker_or_local(url: str, worker_fn, local_fn):
+    """Use remote YT worker when configured; fall back to local yt-dlp automatically if worker fails/429s."""
+    if _use_worker(url):
+        try:
+            return worker_fn()
+        except Exception:
+            if not _worker_fallback_enabled():
+                raise
+    return local_fn()
 
 
 def _worker_client(timeout: float):
@@ -178,7 +194,8 @@ def _raise_worker_err(url: str, status: int, detail: str):
     global _yt_refused_until
     msg = (detail or "").strip() or f"YouTube downloader worker error ({status})."
     if status == 429 or _BOT_CHECK.search(msg):
-        _yt_refused_until = time.time() + YT_PAUSE
+        if not _worker_fallback_enabled():
+            _yt_refused_until = time.time() + YT_PAUSE
         raise YouTubeBlocked(msg)
     if status == 401:
         raise RuntimeError("YouTube downloader worker rejected the token. Check STWCUT_YT_WORKER_TOKEN on both servers.")
@@ -255,13 +272,12 @@ def _yt_call(url: str, base_opts: dict, fn):
             "source_address": "0.0.0.0",
             "extractor_args": {"youtube": {"player_client": ["mweb", "tv_simply", "web_safari", "web"]}},
         })
-        if cookies_file():
-            attempts.append({
-                **base_opts,
-                "cookiefile": None,
-                "source_address": "0.0.0.0",
-                "extractor_args": {"youtube": {"player_client": ["android_vr", "web_safari", "tv_simply", "web"]}},
-            })
+        attempts.append({
+            **base_opts,
+            "cookiefile": None,
+            "source_address": "0.0.0.0",
+            "extractor_args": {"youtube": {"player_client": ["android_vr", "web_safari", "tv_simply", "web"]}},
+        })
     last_err = None
     with _youtube_guard(url):
         for idx, opts in enumerate(attempts):
@@ -270,8 +286,6 @@ def _yt_call(url: str, base_opts: dict, fn):
                     return fn(ydl)
             except Exception as e:  # noqa: BLE001
                 last_err = e
-                if _BOT_CHECK.search(str(e)):
-                    raise
                 if idx + 1 >= len(attempts) or not _YT_RETRYABLE.search(str(e)):
                     raise
         raise last_err
@@ -292,12 +306,12 @@ def _biggest(job_dir: Path, stem: str) -> Path:
 
 def info(url: str) -> dict:
     """Title, channel and length, without downloading anything."""
-    if _use_worker(url):
-        return _worker_json("/yt/info", {"url": url}, timeout=45.0)
-    i = _yt_call(url, {}, lambda ydl: ydl.extract_info(url, download=False))
-    return {"title": i.get("title") or "", "uploader": i.get("uploader") or i.get("channel") or "",
-            "duration": float(i.get("duration") or 0), "is_live": bool(i.get("is_live")),
-            "thumbnail": i.get("thumbnail") or "", "kind": i.get("_type") or "video"}
+    def _local():
+        i = _yt_call(url, {}, lambda ydl: ydl.extract_info(url, download=False))
+        return {"title": i.get("title") or "", "uploader": i.get("uploader") or i.get("channel") or "",
+                "duration": float(i.get("duration") or 0), "is_live": bool(i.get("is_live")),
+                "thumbnail": i.get("thumbnail") or "", "kind": i.get("_type") or "video"}
+    return _via_worker_or_local(url, lambda: _worker_json("/yt/info", {"url": url}, timeout=45.0), _local)
 
 
 def youtube_words(url: str):
@@ -305,12 +319,13 @@ def youtube_words(url: str):
     has none. Only the transcript in the language that was spoken is used, never a translation."""
     if not is_youtube(url):
         return None
-    if _use_worker(url):
+    import json
+
+    def _remote():
         data = _worker_json("/yt/words", {"url": url, "english": False}, timeout=60.0)
         if not data or not data.get("words"):
             return None
         return data["words"], data.get("lang") or ""
-    import json
 
     def _fetch(ydl):
         i = ydl.extract_info(url, download=False)
@@ -327,7 +342,7 @@ def youtube_words(url: str):
         raw = ydl.urlopen(track["url"]).read(40_000_000)
         return _caption_words(json.loads(raw)), key.replace("-orig", "")
 
-    return _yt_call(url, {}, _fetch)
+    return _via_worker_or_local(url, _remote, lambda: _yt_call(url, {}, _fetch))
 
 
 def youtube_english_words(url: str):
@@ -335,10 +350,11 @@ def youtube_english_words(url: str):
     otherwise YouTube's own translation of its transcript. Word list like youtube_words, or None."""
     if not is_youtube(url):
         return None
-    if _use_worker(url):
+    import json
+
+    def _remote():
         data = _worker_json("/yt/words", {"url": url, "english": True}, timeout=60.0)
         return (data or {}).get("words") or None
-    import json
 
     def _fetch(ydl):
         i = ydl.extract_info(url, download=False)
@@ -353,7 +369,7 @@ def youtube_english_words(url: str):
         words = _caption_words(json.loads(raw))
         return words or None
 
-    return _yt_call(url, {}, _fetch)
+    return _via_worker_or_local(url, _remote, lambda: _yt_call(url, {}, _fetch))
 
 
 def _caption_words(data: dict) -> list:
@@ -437,45 +453,59 @@ def save_thumb(job_dir: Path, url: str = "", video: Path = None) -> bool:
 
 def download_audio(url: str, job_dir: Path, on_progress=None) -> Path:
     """Audio only: a few seconds even for long videos, and all the AI needs to pick clips."""
-    if _use_worker(url):
-        return _worker_file("/yt/audio", {"url": url}, job_dir, "audio_src", default_ext=".m4a", on_progress=on_progress)
-
     def hook(d):
         total = d.get("total_bytes") or d.get("total_bytes_estimate")
         if on_progress and d.get("status") == "downloading" and total:
             on_progress(d.get("downloaded_bytes", 0) / total)
 
-    _yt_call(url, {"format": "ba[ext=m4a]/ba/worst", "outtmpl": str(job_dir / "audio_src.%(ext)s"),
-                   "progress_hooks": [hook]}, lambda ydl: ydl.download([url]))
-    return _biggest(job_dir, "audio_src")
+    def _local():
+        _yt_call(url, {"format": "ba[ext=m4a]/ba/worst", "outtmpl": str(job_dir / "audio_src.%(ext)s"),
+                       "progress_hooks": [hook]}, lambda ydl: ydl.download([url]))
+        return _biggest(job_dir, "audio_src")
+
+    return _via_worker_or_local(
+        url,
+        lambda: _worker_file("/yt/audio", {"url": url}, job_dir, "audio_src", default_ext=".m4a", on_progress=on_progress),
+        _local,
+    )
 
 
 def download(url: str, job_dir: Path, height=720) -> Path:
     """The whole video. Used for shorter videos, where this is quicker than fetching pieces."""
-    if _use_worker(url):
-        return _worker_file("/yt/video", {"url": url, "height": int(height)}, job_dir, "source", default_ext=".mp4")
-    _yt_call(url, {"format": _video_format(height), "merge_output_format": "mp4",
-                   "outtmpl": str(job_dir / "source.%(ext)s")}, lambda ydl: ydl.download([url]))
-    return _biggest(job_dir, "source")
+    def _local():
+        _yt_call(url, {"format": _video_format(height), "merge_output_format": "mp4",
+                       "outtmpl": str(job_dir / "source.%(ext)s")}, lambda ydl: ydl.download([url]))
+        return _biggest(job_dir, "source")
+
+    return _via_worker_or_local(
+        url,
+        lambda: _worker_file("/yt/video", {"url": url, "height": int(height)}, job_dir, "source", default_ext=".mp4"),
+        _local,
+    )
 
 
 def download_section(url: str, out_dir: Path, stem: str, start: float, end: float, height=720, exact=False) -> Path:
     """Just one stretch of the video. The cut lands on a keyframe, so find_offset() pins the true start; with
     exact=True the cut is made at exactly `start` instead (slower), for when there is nothing to match against."""
-    if _use_worker(url):
-        return _worker_file(
+    def _local():
+        from yt_dlp.utils import download_range_func
+        out_dir.mkdir(parents=True, exist_ok=True)
+        opts = {"format": _video_format(height), "merge_output_format": "mp4", "outtmpl": str(out_dir / (stem + ".%(ext)s")),
+                "download_ranges": download_range_func(None, [(max(0.0, start), end)])}
+        if exact:
+            opts["force_keyframes_at_cuts"] = True
+        _yt_call(url, opts, lambda ydl: ydl.download([url]))
+        return _biggest(out_dir, stem)
+
+    return _via_worker_or_local(
+        url,
+        lambda: _worker_file(
             "/yt/section",
             {"url": url, "start": float(start), "end": float(end), "height": int(height), "exact": bool(exact)},
             out_dir, stem, default_ext=".mp4",
-        )
-    from yt_dlp.utils import download_range_func
-    out_dir.mkdir(parents=True, exist_ok=True)
-    opts = {"format": _video_format(height), "merge_output_format": "mp4", "outtmpl": str(out_dir / (stem + ".%(ext)s")),
-            "download_ranges": download_range_func(None, [(max(0.0, start), end)])}
-    if exact:
-        opts["force_keyframes_at_cuts"] = True
-    _yt_call(url, opts, lambda ydl: ydl.download([url]))
-    return _biggest(out_dir, stem)
+        ),
+        _local,
+    )
 
 
 def find_offset(full: np.ndarray, part: np.ndarray, expected: float, search=20.0) -> float:
