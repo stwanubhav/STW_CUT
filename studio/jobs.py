@@ -81,6 +81,28 @@ class _FairQueue:
                 del self.lines[user]
             return item
 
+    def remove(self, jid: str, user: str) -> bool:
+        """Remove a queued job before a worker starts it."""
+        with self.cv:
+            q = self.lines.get(user)
+            if not q:
+                return False
+            kept = collections.deque(item for item in q if not (item[0] == "job" and item[1] == jid))
+            if len(kept) == len(q):
+                return False
+            if kept:
+                self.lines[user] = kept
+            else:
+                del self.lines[user]
+                try:
+                    self.turn.remove(user)
+                except ValueError:
+                    pass
+            self.epoch += 1
+            self._pos = (0.0, {})
+            self.cv.notify_all()
+            return True
+
     def ahead(self) -> dict:
         """job id -> how many videos will start before it. Worked out at most once a second."""
         with self.cv:
@@ -105,6 +127,7 @@ _q = _FairQueue()
 _live_q: "queue.Queue" = queue.Queue()   # live clips never wait behind a long video
 _jobs: dict = {}
 _by_user: dict = {}                       # user -> {job id: job}: listing one person's videos never scans everyone's
+_stopped: set[str] = set()                # video jobs stopped by the user
 _lock = threading.RLock()
 on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first finishes
 
@@ -179,8 +202,10 @@ def public(job) -> dict:
 
 
 def save(job):
-    ctx.bump(job.get("user"))
     with _lock:
+        if job.get("id") not in _jobs:
+            return
+        ctx.bump(job.get("user"))
         d = Path(job["dir"])
         for _ in range(5):
             try:
@@ -217,6 +242,8 @@ def _put_in_place(tmp: Path, target: Path):
 
 def _set(job, **kw):
     with _lock:
+        if is_stopped(job.get("id")):
+            return
         job.update(kw)
     save(job)
 
@@ -378,16 +405,56 @@ def _live_worker():
 
 def delete(jid):
     with _lock:
+        _stopped.discard(jid)
         job = _jobs.pop(jid, None)
         if job:
             _by_user.get(job["user"], {}).pop(jid, None)
+    media.mark_stopped(jid)
     if job:
         ctx.bump(job["user"])
         shutil.rmtree(job["dir"], ignore_errors=True)
     return bool(job)
 
 
+def is_stopped(jid: str | None = None) -> bool:
+    j = jid or ctx.jid()
+    if not j:
+        return False
+    with _lock:
+        return j in _stopped or media.is_stopped(j)
+
+
+def _check_stop(job):
+    if is_stopped(job.get("id")):
+        raise media.JobStopped("Stopped by you.")
+
+
+def stop(jid: str) -> bool:
+    """Stop a queued or running video job. Finished clips stay done; unfinished ones are marked stopped."""
+    with _lock:
+        job = _jobs.get(jid)
+        if not job or job.get("kind") != "video" or job.get("status") not in ("queued", "running"):
+            return False
+        _stopped.add(jid)
+        job.pop("resume", None)
+        for c in job.get("clips", []):
+            if c.get("status") in ("queued", "rendering"):
+                c.update(status="error", error="Stopped by you.")
+        job.update(status="done", stage="Stopped by you", error=None)
+        uid = job["user"]
+        creator = job.get("creator")
+        title = job.get("title") or (job.get("source") or {}).get("name") or jid
+    _q.remove(jid, uid)
+    media.mark_stopped(jid)
+    save(job)
+    creators.log(creator, f"Video stopped by you: {title}")
+    return True
+
+
 def request_render(jid, cid, changes: dict):
+    with _lock:
+        _stopped.discard(jid)
+    media.clear_stopped(jid)
     job = _jobs[jid]
     clip = next(c for c in job["clips"] if c["id"] == cid)
     new = dict(clip)
@@ -538,6 +605,10 @@ def _render_montage_clip(job, clip, words) -> dict:
 
 def render_one(job, clip, words):
     d = Path(job["dir"]).resolve()
+    if is_stopped(job.get("id")):
+        clip.update(status="error", error="Stopped by you.")
+        save(job)
+        return
     clip["status"] = "rendering"
     save(job)
     try:
@@ -554,6 +625,7 @@ def render_one(job, clip, words):
             local = dict(clip, start=clip["start"] - off, end=clip["end"] - off, hook=roman.to_roman(clip.get("hook") or ""))
             near = _caption_words(job, clip, words, off) if clip.get("captions", True) else []
             out = render.render_clip(src, d / "clips", clip["id"], local, near, job["width"], job["height"])
+        _check_stop(job)
         clip.update(out, status="done", version=clip.get("version", 0) + 1, error=None)
         post = {k: clip[k] for k in ("title", "description", "hashtags", "hook", "start", "end", "score")}
         (d / "clips" / f"{clip['id']}.json").write_text(json.dumps(post, indent=1), encoding="utf-8")
@@ -566,9 +638,14 @@ def render_one(job, clip, words):
                     fn(job, clip)
                 except Exception:  # noqa: BLE001
                     traceback.print_exc()
+    except media.JobStopped:
+        clip.update(status="error", error="Stopped by you.")
     except Exception as e:  # noqa: BLE001
-        clip.update(status="error", error=safe.friendly(e, 400))
-        creators.log(job["creator"], f"Clip failed: {safe.friendly(e, 200)}")
+        if is_stopped(job.get("id")):
+            clip.update(status="error", error="Stopped by you.")
+        else:
+            clip.update(status="error", error=safe.friendly(e, 400))
+            creators.log(job["creator"], f"Clip failed: {safe.friendly(e, 200)}")
     save(job)
 
 
@@ -600,6 +677,13 @@ def _wait_for_clips(job, futures, began, workers):
     left, given_up = list(futures), 0
     late = "This clip took too long and was stopped. Open it and press Save and re-make to try again."
     while left:
+        if is_stopped(job.get("id")):
+            for f, clip in left:
+                f.cancel()
+                if clip.get("status") != "done":
+                    clip.update(status="error", error="Stopped by you.")
+            save(job)
+            raise media.JobStopped("Stopped by you.")
         still = []
         for f, clip in left:
             if f.done():
@@ -615,7 +699,10 @@ def _wait_for_clips(job, futures, began, workers):
             still.append((f, clip))
         left = still
         if left:
-            time.sleep(1)
+            for _ in range(4):
+                if is_stopped(job.get("id")):
+                    break
+                time.sleep(0.25)
 
 
 def _english_part(job, clip):
@@ -727,6 +814,15 @@ def apply_caption_appearance(clip: dict, opts: dict, used_pairs: set | None = No
 
 
 def _run_job(job):
+    pools = []
+    try:
+        return _run_job_work(job, pools)
+    finally:
+        for p in pools:
+            p.shutdown(wait=False, cancel_futures=True)
+
+
+def _run_job_work(job, pools):
     import math
     from concurrent.futures import ThreadPoolExecutor
     d = Path(job["dir"])
@@ -746,6 +842,7 @@ def _run_job(job):
             game = games.detect(job["title"], src.get("name"))[0] or ""
         if game and job.get("game") != game:
             job["game"] = game
+    _check_stop(job)
     t0 = time.time()
     notes = []
     face = False       # where the webcam is in the source, found once; False means not looked for yet
@@ -757,21 +854,27 @@ def _run_job(job):
         _set(job, status="running", stage="Getting the audio", progress=0.03, error=None, clips=[], ai={}, done_blocks=0)
     music_wav, music_analysis = (None, None)
     if mode == "montage":
+        _check_stop(job)
         _set(job, stage="Preparing reusable montage audio")
         music_wav, music_analysis = montage.ensure_tune_for_job(job.get("user") or ctx.uid())
         _set(job, stage="Getting the audio")
     speech = o.get("lang") if fetch_model.known(o.get("lang")) else fetch_model.DEFAULT   # the language spoken
     if speech == fetch_model.DEFAULT and not transcribe.model_ready() and not transcribe.REMOTE:
+        _check_stop(job)
         _set(job, stage="Getting the speech model (one time, about 480 MB)")
         fetch_model.ensure()
         _set(job, stage="Getting the audio")
     could_borrow = src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"])
     if speech != fetch_model.DEFAULT and not transcribe.REMOTE and not could_borrow and fetch_model.status(speech) == "missing":
+        _check_stop(job)
         fetch_model.ensure(speech, start=False)      # says what to do, before any time is spent on the download
     fetch = ThreadPoolExecutor(1)
+    pools.append(fetch)
     video = None
+    _check_stop(job)
     if src["type"] == "url":
         meta = media.info(src["url"])
+        _check_stop(job)
         if meta["kind"] != "video":
             raise RuntimeError("That link is a channel or playlist, not a single video. Paste the link of one video.")
         if ((o["range_end"] or meta["duration"]) - (o["range_start"] or 0)) > config.MAX_VIDEO_HOURS * 3600:
@@ -786,7 +889,7 @@ def _run_job(job):
         span = (o["range_end"] or meta["duration"]) - (o["range_start"] or 0)
         pieces = span > LONG_VIDEO or meta["duration"] <= 0
         if not pieces:  # shorter video: fetch all of it in the background while the audio is worked on
-            video = fetch.submit(media.download, src["url"], d, int(o["quality"]))
+            video = fetch.submit(ctx.bind(media.download), src["url"], d, int(o["quality"]))
         seen = [-1.0]
 
         def got(p):                       # the bar moves in whole percents: no need to save the file a hundred times a second
@@ -803,8 +906,10 @@ def _run_job(job):
         _set(job, source_path=str(audio_file), width=info["width"], height=info["height"], duration=info["duration"])
         if not job.get("thumb") and media.save_thumb(d, video=audio_file):
             _set(job, thumb=True)
+    _check_stop(job)
     wav = d / "audio.wav"
     media.extract_audio(audio_file, wav)
+    _check_stop(job)
     audio = media.load_audio(wav)
     wav.unlink(missing_ok=True)
     if src["type"] == "url":
@@ -820,15 +925,21 @@ def _run_job(job):
 
     def whole_video():
         """Wait for the background download once; retry it, or give up and use pieces."""
+        _check_stop(job)
         with vlock:
             if "path" not in vstate:
                 path = None
                 try:
                     path = video.result()
+                except media.JobStopped:
+                    raise
                 except Exception as e:  # noqa: BLE001 - sites sometimes refuse a download
+                    _check_stop(job)
                     notes.append(f"Video download refused once ({str(e)[-80:]}), retrying")
                     try:
                         path = media.download(src["url"], d, int(o["quality"]))
+                    except media.JobStopped:
+                        raise
                     except Exception as e2:  # noqa: BLE001
                         notes.append(f"Whole-video download failed ({str(e2)[-80:]}), fetching clip parts instead")
                 if path:
@@ -843,9 +954,13 @@ def _run_job(job):
 
     def make(clip, words_now):
         began[clip["id"]] = time.time()
+        if is_stopped(job["id"]):
+            clip.update(status="error", error="Stopped by you.")
+            save(job)
+            return
         if src["type"] == "url" and (pieces or not whole_video()):
             _fetch_piece(job, clip, audio)
-        if clip["status"] != "error" and clip.get("captions", True) and yt_model:
+        if clip["status"] != "error" and clip.get("captions", True) and yt_model and not is_stopped(job["id"]):
             # The clip was found with YouTube's transcript. What is shown on screen comes from our own model,
             # run on just this clip: full punctuation, nothing blanked out, timings to the word.
             a0, b0 = max(lo, int((clip["start"] - 1.5) * 16000)), min(hi, int((clip["end"] + 1.5) * 16000))
@@ -863,6 +978,7 @@ def _run_job(job):
     cpus = os.cpu_count() or 4
     render_workers = int(config.env("STWCUT_RENDER_WORKERS") or (1 if cpus <= 4 else (2 if cpus < 8 else min(4, cpus // 6))))
     renders = ThreadPoolExecutor(max(1, render_workers))  # avoid saturating small CPUs with parallel libx264 encodes
+    pools.append(renders)
     futures = []
     step = BLOCK * 16000 if span > PROGRESSIVE_FROM else hi - lo
     blocks = [(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)]
@@ -873,11 +989,14 @@ def _run_job(job):
     if src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]):
         try:
             yt = media.youtube_words(src["url"])
+        except media.JobStopped:
+            raise
         except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
             yt = None
         if yt and not _covers(yt[0], lo / 16000, hi / 16000):
             yt = None
         job["transcript_from"] = "youtube" if yt else "own"
+    _check_stop(job)
     # The language spoken decides the captions: YouTube's word for it when its transcript is used, else the choice made.
     job["lang"] = yt[1] if yt else speech
     # A clip found with YouTube's transcript gets its on-screen words from our own model, when there is one here
@@ -906,6 +1025,7 @@ def _run_job(job):
     # The transcript of the next part is written while the AI is still reading this one (the AI is a wait on the
     # network, the transcript is work on this machine), so neither waits for the other.
     ahead = ThreadPoolExecutor(2, thread_name_prefix="ahead")
+    pools.append(ahead)
     heard, now_on = {}, [done_blocks]
 
     def hear(i):
@@ -921,6 +1041,7 @@ def _run_job(job):
 
     # The ad breaks and static screens of the whole video, found once. It reads the video end to end,
     # so it is done here rather than for each clip, and only when asked for.
+    _check_stop(job)
     statics = quality.static_ranges(job.get("source_path") or "") if config.SKIP_STATIC else []
     if mode == "montage" and not yt and span > 180:
         # Long video in Montage Edit without YouTube captions: scan loudness peaks first instead of burning
@@ -928,6 +1049,7 @@ def _run_job(job):
         _set(job, stage="Scanning video peaks for montage", progress=0.22)
         cands = montage.loudness_candidates(db, span, n=6, win_sec=20.0)
         for ci, (cs, ce) in enumerate(cands):
+            _check_stop(job)
             _set(job, stage=f"Transcribing peak moment {ci + 1} of {len(cands)}",
                  progress=0.22 + 0.55 * (ci + 1) / max(1, len(cands)))
             a0 = max(lo, lo + int(cs * 16000))
@@ -946,6 +1068,7 @@ def _run_job(job):
             (d / "words.json").write_text(json.dumps(words), encoding="utf-8")
         blocks = []
     for bi, (a, b) in enumerate(blocks):
+        _check_stop(job)
         if bi < done_blocks:
             continue                      # transcribed and checked by the AI before the restart
         shift = a / 16000
@@ -961,11 +1084,13 @@ def _run_job(job):
             try:
                 bw = heard.pop(bi).result()
             except Exception as e:  # noqa: BLE001
+                _check_stop(job)
                 if mode == "montage":
                     notes.append(f"Speech model skipped ({safe.friendly(e, 80)}); using acoustic peaks.")
                     bw = []
                     break
                 raise
+        _check_stop(job)
         _set(job, progress=max(job["progress"], 0.14 + 0.78 * (b - lo) / max(1, hi - lo)))
         words += [dict(w, s=round(w["s"] + shift, 2), e=round(w["e"] + shift, 2)) for w in bw]
         (d / "words.json").write_text(json.dumps(words), encoding="utf-8")
@@ -983,6 +1108,7 @@ def _run_job(job):
         s0 = int((a - lo) / 16000)
         found, ai = brain.find_clips(bw, db[s0: s0 + int((b - a) / 16000) + 1], (b - a) / 16000, job["title"],
                                      job["uploader"], quota, int(o["min_len"]), int(o["max_len"]), notes.append, game=game, mode=mode)
+        _check_stop(job)
         tokens += ai.get("tokens", 0)
         model = ai.get("model") or model
         if ai.get("note"):
@@ -1001,6 +1127,7 @@ def _run_job(job):
                     keep.append(c)
             found = keep
         for c in found:
+            _check_stop(job)
             used_cap = {(k.get("style"), k.get("caption_pos")) for k in job["clips"]}
             c.update(id=f"clip{len(job['clips']) + 1:02d}", start=round(c["start"] + shift, 2),
                      end=round(c["end"] + shift, 2), layout=o["layout"],
@@ -1024,6 +1151,7 @@ def _run_job(job):
         job["ai"] = {"model": model, "tokens": tokens, "note": "", "log": notes[-5:]}
         job["done_blocks"] = bi + 1       # a restart from here on carries on with the next part
         save(job)
+    _check_stop(job)
     if mode == "montage" and not job["clips"]:
         _set(job, stage="Planning beat-synced montage", progress=max(job["progress"], 0.85))
         lo_sec = lo / 16000.0
@@ -1034,6 +1162,7 @@ def _run_job(job):
             {**o, "max_clips": max(2, min(4, int(o.get("max_clips") or 3)))},
             music_analysis, log=notes.append,
         )
+        _check_stop(job)
         tokens += ai.get("tokens", 0)
         model = ai.get("model") or model
         if ai.get("note"):
@@ -1050,6 +1179,7 @@ def _run_job(job):
                     sh["src_end"] = round(sh["src_end"] + lo_sec, 3)
                     sh["payoff_src_seconds"] = round(sh["payoff_src_seconds"] + lo_sec, 3)
             _montage_shot_sources(job, d, plan, audio=audio, whole_video=whole_video, pieces=pieces)
+            _check_stop(job)
             (d / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
             (d / "clips" / "montage_plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
 
@@ -1112,9 +1242,7 @@ def _run_job(job):
             words = [w for w in words if not a_s <= w["s"] < b_s] + tw
         words.sort(key=lambda w: w["s"])
         (d / "words.json").write_text(json.dumps(words), encoding="utf-8")
-    renders.shutdown(wait=False)
-    ahead.shutdown(wait=False)
-    fetch.shutdown(wait=False)
+    _check_stop(job)
     del audio
     clips = job["clips"]
     job["ai"] = {"model": model, "tokens": tokens, "log": notes[-5:],
@@ -1146,9 +1274,18 @@ def _worker(quick_only=False):
                 _q.done()
             continue
         token = ctx._uid.set(job["user"])  # everything this job does runs as its owner
+        jid_tok = ctx._jid.set(a)
         try:
             if kind == "job":
-                _run_job(job)
+                if is_stopped(a):
+                    with _lock:
+                        for c in job.get("clips", []):
+                            if c.get("status") in ("queued", "rendering"):
+                                c.update(status="error", error="Stopped by you.")
+                        job.update(status="done", stage="Stopped by you", error=None)
+                    save(job)
+                else:
+                    _run_job(job)
             else:
                 clip = next(c for c in job["clips"] if c["id"] == cid)
                 words = []
@@ -1157,15 +1294,33 @@ def _worker(quick_only=False):
                     if wf.is_file():
                         words = json.loads(wf.read_text(encoding="utf-8"))
                 render_one(job, clip, words)
+        except media.JobStopped:
+            if kind == "job" and a in _jobs:
+                with _lock:
+                    for c in job.get("clips", []):
+                        if c.get("status") in ("queued", "rendering"):
+                            c.update(status="error", error="Stopped by you.")
+                    job.update(status="done", stage="Stopped by you", error=None)
+                save(job)
         except Exception as e:  # noqa: BLE001
-            (Path(job["dir"]) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
-            if kind == "job":
-                for c in job["clips"]:
-                    if c.get("status") in ("queued", "rendering"):
-                        c.update(status="error", error="The video stopped before this clip was made.")
-                _set(job, status="error", error=safe.friendly(e), stage="Stopped")
-                creators.log(job["creator"], f"Video failed: {safe.friendly(e)[:200]}")
+            if kind == "job" and is_stopped(a) and a in _jobs:
+                with _lock:
+                    for c in job.get("clips", []):
+                        if c.get("status") in ("queued", "rendering"):
+                            c.update(status="error", error="Stopped by you.")
+                    job.update(status="done", stage="Stopped by you", error=None)
+                save(job)
+            else:
+                if a in _jobs:
+                    (Path(job["dir"]) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
+                if kind == "job":
+                    for c in job["clips"]:
+                        if c.get("status") in ("queued", "rendering"):
+                            c.update(status="error", error="The video stopped before this clip was made.")
+                    _set(job, status="error", error=safe.friendly(e), stage="Stopped")
+                    creators.log(job["creator"], f"Video failed: {safe.friendly(e)[:200]}")
         finally:
+            ctx._jid.reset(jid_tok)
             ctx._uid.reset(token)
             if kind == "job":
                 _q.done()

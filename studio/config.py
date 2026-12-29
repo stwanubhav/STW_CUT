@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _load_dotenv():
+    if os.environ.get("STWCUT_NO_DOTENV") == "1":
+        return
     f = ROOT / ".env"
     if not f.exists():
         return

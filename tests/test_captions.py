@@ -55,7 +55,9 @@ def main(data):
             job = jobs.create(source, {}, enqueue=False)
             check("the default is to show captions", job["options"]["captions"] is True)
             job["options"].pop("captions")
-            job.update(status="done", source_path=str(Path(data) / "source.mp4"), width=1920, height=1080,
+            source_file = Path(data) / "source.mp4"
+            source_file.write_bytes(b"dummy")
+            job.update(status="done", source_path=str(source_file), width=1920, height=1080,
                        duration=4.0, clips=[clip])
             jobs.save(job)
 

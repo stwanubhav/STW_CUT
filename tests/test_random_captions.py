@@ -13,11 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 _TMP = tempfile.mkdtemp(prefix="stw_rcap_")
+os.environ["STWCUT_NO_DOTENV"] = "1"
 os.environ["STWCUT_DATA"] = _TMP
 os.environ["STWCUT_ACCOUNTS"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
-from studio import auth, ctx, db, creators, jobs, live, render, server  # noqa: E402
+from studio import auth, config, ctx, db, creators, jobs, live, render, server  # noqa: E402
 
 
 class RandomCaptionTests(unittest.TestCase):
@@ -34,7 +35,7 @@ class RandomCaptionTests(unittest.TestCase):
             "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-shortest", str(cls.src),
         ], check=True)
-        cls.cl = TestClient(server.app)
+        cls.cl = TestClient(server.app, base_url=config.PUBLIC_URL, headers={"Origin": config.PUBLIC_URL})
 
     @classmethod
     def tearDownClass(cls):

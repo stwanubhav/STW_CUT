@@ -9,6 +9,7 @@ import contextlib
 import contextvars
 
 _uid = contextvars.ContextVar("stwcut_uid", default=None)
+_jid = contextvars.ContextVar("stwcut_jid", default=None)
 
 
 class NoUser(RuntimeError):
@@ -24,6 +25,10 @@ def uid() -> str:
 
 def uid_or_none():
     return _uid.get()
+
+
+def jid():
+    return _jid.get()
 
 
 def set_uid(u):
@@ -42,14 +47,16 @@ def as_user(u):
 
 def bind(fn):
     """Wrap fn so it runs as the current user, even on another thread (threads do not inherit this)."""
-    u = _uid.get()
+    u, j = _uid.get(), _jid.get()
 
     def run(*a, **k):
-        token = _uid.set(u)
+        tok_u = _uid.set(u)
+        tok_j = _jid.set(j)
         try:
             return fn(*a, **k)
         finally:
-            _uid.reset(token)
+            _jid.reset(tok_j)
+            _uid.reset(tok_u)
 
     return run
 

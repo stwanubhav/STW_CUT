@@ -169,6 +169,22 @@ check("a 400 about the request itself is not called an unknown model",
 check("a 404 that is not about a model is not called an unknown model",
       "doesn't know" not in explained('HTTP 404 {"error": {"message": "Method not allowed for this path"}}'))
 check("quota is still quota", "limit" in explained('HTTP 429 {"error": {"status": "RESOURCE_EXHAUSTED"}}'))
+check("read timeout explains the model took too long rather than blaming internet",
+      "took too long" in ai.explain(ai.httpx.ReadTimeout("The read operation timed out")))
+check("connect timeout still mentions internet connection",
+      "couldn't reach" in ai.explain(ai.httpx.ConnectTimeout("timed out")))
+
+# Reasoning/NIM OpenAI-compatible endpoints disable hidden thinking when supported and fall back cleanly
+ai.save("custom", "nvidia/nemotron-3.5-super-vl-120b-a12b", "https://integrate.api.nvidia.com/v1", "nvapi-test-key-123456")
+nim_calls = []
+def fake_nim_post(url, json=None, headers=None, timeout=None):
+    nim_calls.append(json)
+    return Reply(200, {"choices": [{"message": {"content": '{"items": ["ok"]}'}}],
+                       "usage": {"prompt_tokens": 5, "completion_tokens": 2}})
+ai.httpx.post = fake_nim_post
+nim_res = ai.test()
+check("NVIDIA NIM reasoning model sends chat_template_kwargs enable_thinking=False",
+      nim_res["ok"] and nim_calls[0].get("chat_template_kwargs") == {"enable_thinking": False}, str(nim_calls[:1]))
 ai.httpx.get, ai.httpx.post = real_get, real_post_fn
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")

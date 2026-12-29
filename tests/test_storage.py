@@ -4,6 +4,7 @@ import json, os, subprocess, sys, tempfile
 from pathlib import Path
 base = Path(tempfile.mkdtemp(prefix="pc-stor-"))
 old, new, pointer = base / "old-data", base / "bigger drive" / "STW Cut", base / "storage.json"
+os.environ["STWCUT_NO_DOTENV"] = "1"
 os.environ.pop("STWCUT_DATA", None); os.environ.pop("STWCUT_MODELS", None)
 os.environ.update(DATABASE_URL="", STWCUT_STORAGE_FILE=str(pointer), STWCUT_ACCOUNTS="0", STWCUT_PUBLIC_URL="http://127.0.0.1:8765")
 pointer.write_text(json.dumps({"path": str(old)}))

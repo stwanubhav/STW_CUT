@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 _TMP = tempfile.mkdtemp(prefix="stw_cgrade_")
+os.environ["STWCUT_NO_DOTENV"] = "1"
 os.environ["STWCUT_DATA"] = _TMP
 os.environ["STWCUT_ACCOUNTS"] = "0"
 
@@ -40,7 +41,7 @@ class ColorGradeTests(unittest.TestCase):
         ], check=True)
         render._nvenc_ok = False
         render._qsv_ok = False
-        cls.client = TestClient(server.app)
+        cls.client = TestClient(server.app, base_url=config.PUBLIC_URL, headers={"Origin": config.PUBLIC_URL})
 
     @classmethod
     def tearDownClass(cls):

@@ -3,13 +3,14 @@ import contextlib
 import json
 import re
 import subprocess
+import threading
 import time
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-from . import config
+from . import config, ctx
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -59,12 +60,80 @@ def _youtube_guard(url):
     check_youtube(url)
     try:
         yield
-    except YouTubeBlocked:
+    except (YouTubeBlocked, JobStopped):
         raise
     except Exception as e:  # noqa: BLE001
         if note_refusal(url, e):
             raise YouTubeBlocked(YT_BLOCKED) from None
         raise
+
+
+class JobStopped(RuntimeError):
+    pass
+
+
+_stop_lock = threading.Lock()
+_stopped_jids: set[str] = set()
+_job_procs: dict[str, set] = {}
+
+
+def mark_stopped(jid: str):
+    if not jid:
+        return
+    with _stop_lock:
+        _stopped_jids.add(jid)
+        procs = list(_job_procs.get(jid) or ())
+    for p in procs:
+        try:
+            p.terminate()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def clear_stopped(jid: str):
+    if not jid:
+        return
+    with _stop_lock:
+        _stopped_jids.discard(jid)
+
+
+def is_stopped(jid: str | None = None) -> bool:
+    j = jid or ctx.jid()
+    if not j:
+        return False
+    with _stop_lock:
+        return j in _stopped_jids
+
+
+def check_stopped(jid: str | None = None):
+    if is_stopped(jid):
+        raise JobStopped("Stopped by you.")
+
+
+def _track_proc(p):
+    j = ctx.jid()
+    if not j:
+        return
+    with _stop_lock:
+        if j in _stopped_jids:
+            try:
+                p.terminate()
+            except Exception:  # noqa: BLE001
+                pass
+            raise JobStopped("Stopped by you.")
+        _job_procs.setdefault(j, set()).add(p)
+
+
+def _untrack_proc(p):
+    j = ctx.jid()
+    if not j:
+        return
+    with _stop_lock:
+        s = _job_procs.get(j)
+        if s:
+            s.discard(p)
+            if not s:
+                _job_procs.pop(j, None)
 
 
 def site_allowed(url: str) -> bool:
@@ -78,10 +147,26 @@ def site_allowed(url: str) -> bool:
     return u.scheme in ("http", "https") and any(host == s or host.endswith("." + s) for s in config.ALLOWED_SITES)
 
 
+def run_capture(cmd, cwd=None, timeout=3600):
+    check_stopped()
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+    _track_proc(p)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        raise
+    finally:
+        _untrack_proc(p)
+    check_stopped()
+    return subprocess.CompletedProcess(cmd, p.returncode, out or "", err or "")
+
+
 def run(cmd, cwd=None, timeout=3600):
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", creationflags=NO_WINDOW, timeout=timeout)
+        p = run_capture(cmd, cwd=cwd, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{Path(str(cmd[0])).name} took too long and was stopped.")
     if p.returncode != 0:
@@ -246,6 +331,7 @@ def _worker_file(endpoint: str, payload: dict, out_dir: Path, stem: str, default
                     try:
                         with tmp.open("wb") as f:
                             for chunk in r.iter_bytes(1024 * 1024):
+                                check_stopped()
                                 if chunk:
                                     f.write(chunk)
                                     done += len(chunk)
@@ -256,7 +342,7 @@ def _worker_file(endpoint: str, payload: dict, out_dir: Path, stem: str, default
                         tmp.unlink(missing_ok=True)
                         raise
                     return dest
-        except (YouTubeBlocked, RuntimeError):
+        except (YouTubeBlocked, JobStopped, RuntimeError):
             raise
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(f"YouTube downloader worker transfer failed ({base}): {e}") from e
@@ -281,9 +367,12 @@ def _yt_call(url: str, base_opts: dict, fn):
     last_err = None
     with _youtube_guard(url):
         for idx, opts in enumerate(attempts):
+            check_stopped()
             try:
                 with _ydl(opts) as ydl:
                     return fn(ydl)
+            except JobStopped:
+                raise
             except Exception as e:  # noqa: BLE001
                 last_err = e
                 if idx + 1 >= len(attempts) or not _YT_RETRYABLE.search(str(e)):
@@ -454,6 +543,7 @@ def save_thumb(job_dir: Path, url: str = "", video: Path = None) -> bool:
 def download_audio(url: str, job_dir: Path, on_progress=None) -> Path:
     """Audio only: a few seconds even for long videos, and all the AI needs to pick clips."""
     def hook(d):
+        check_stopped()
         total = d.get("total_bytes") or d.get("total_bytes_estimate")
         if on_progress and d.get("status") == "downloading" and total:
             on_progress(d.get("downloaded_bytes", 0) / total)
@@ -474,7 +564,8 @@ def download(url: str, job_dir: Path, height=720) -> Path:
     """The whole video. Used for shorter videos, where this is quicker than fetching pieces."""
     def _local():
         _yt_call(url, {"format": _video_format(height), "merge_output_format": "mp4",
-                       "outtmpl": str(job_dir / "source.%(ext)s")}, lambda ydl: ydl.download([url]))
+                       "outtmpl": str(job_dir / "source.%(ext)s"),
+                       "progress_hooks": [lambda _d: check_stopped()]}, lambda ydl: ydl.download([url]))
         return _biggest(job_dir, "source")
 
     return _via_worker_or_local(
@@ -491,6 +582,7 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
         from yt_dlp.utils import download_range_func
         out_dir.mkdir(parents=True, exist_ok=True)
         opts = {"format": _video_format(height), "merge_output_format": "mp4", "outtmpl": str(out_dir / (stem + ".%(ext)s")),
+                "progress_hooks": [lambda _d: check_stopped()],
                 "download_ranges": download_range_func(None, [(max(0.0, start), end)])}
         if exact:
             opts["force_keyframes_at_cuts"] = True

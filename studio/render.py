@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from . import config, roman
-from .media import NO_WINDOW, run
+from .media import NO_WINDOW, check_stopped, run, run_capture
 
 W, H = config.OUT_W, config.OUT_H
 
@@ -343,8 +343,6 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
     """Writes <name>.mp4, <name>.jpg and <name>.ass into out_dir. Returns file names."""
     src = Path(src).resolve()
     out_dir = Path(out_dir).resolve()
-    if not src.is_file():
-        raise FileNotFoundError(f"Source video file not found: {src}")
     out_dir.mkdir(parents=True, exist_ok=True)
     start, end = clip["start"], clip["end"]
     layout, fg_h, hook_y, cap_y = geometry(src_w, src_h, clip.get("layout", "blur"))
@@ -392,8 +390,10 @@ def _encode_and_move(work: Path, base: list, out_dir: Path, name: str, dur: floa
     encoders.append(("x264", x264_args))
     err = None
     for label, enc in encoders:
-        p = subprocess.run(base + enc + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=RENDER_SECONDS)
+        try:
+            p = run_capture(base + enc + [f"{name}.mp4"], cwd=work, timeout=RENDER_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"Render took too long (>{RENDER_SECONDS}s) and was stopped.")
         if p.returncode == 0:
             if label == "nvenc":
                 _nvenc_ok = True
@@ -418,6 +418,8 @@ def _encode_and_move(work: Path, base: list, out_dir: Path, name: str, dur: floa
 def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layout, fg_h, ass: str,
                face=None, meta=None, color_grade=False) -> dict:
     src = Path(src).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"Source video file not found: {src}")
     out_dir = Path(out_dir).resolve()
     work = Path(work).resolve()
     _prepare_work(work, name, ass)
@@ -511,6 +513,7 @@ def render_montage(shot_sources: list[dict], music_wav: Path, music_start: float
             if v:
                 cmd += ["-metadata", f"{k}={v}"]
         cmd += ["-movflags", "+faststart", "-pix_fmt"]
+        check_stopped()
         return _encode_and_move(work, cmd, out_dir, name, dur, layout)
     finally:
         shutil.rmtree(work, ignore_errors=True)

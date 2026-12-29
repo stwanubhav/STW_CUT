@@ -1,6 +1,7 @@
 """No limits by default on your own STW Cut: many recordings at once (each kept with its own creator), five videos
 at once, any number of creators. Runs against the code directly, with its own empty data folder."""
 import os, sys, tempfile
+os.environ["STWCUT_NO_DOTENV"] = "1"
 os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-lim-")
 for k in ("STWCUT_MAX_LIVE_PER_USER", "STWCUT_MAX_JOBS_PER_USER", "STWCUT_MAX_UPLOAD_MB", "STWCUT_MAX_VIDEO_HOURS",
           "STWCUT_MAX_LIVE_HOURS", "STWCUT_MAX_USER_GB", "STWCUT_MAX_CREATORS"):

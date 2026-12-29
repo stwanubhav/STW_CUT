@@ -5,8 +5,9 @@ import os
 import sys
 import tempfile
 
+os.environ["STWCUT_NO_DOTENV"] = "1"
 os.environ["STWCUT_DATA"] = tempfile.mkdtemp(prefix="pc-local-")
-os.environ.update(DATABASE_URL="", STWCUT_ACCOUNTS="0", STWCUT_AI_PROVIDER="gemini", STWCUT_AI_MODELS="", STWCUT_AI_KEY="",
+os.environ.update(DATABASE_URL="", STWCUT_ACCOUNTS="0", STWCUT_ALLOW_ANY_HOST="0", STWCUT_AI_PROVIDER="gemini", STWCUT_AI_MODELS="", STWCUT_AI_KEY="",
                   STWCUT_AI_KEY_FILE="", STWCUT_AI_BASE_URL="", STWCUT_PUBLIC_URL="http://127.0.0.1:8765")
 sys.path.insert(0, ".")
 from fastapi.testclient import TestClient  # noqa: E402

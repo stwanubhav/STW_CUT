@@ -197,6 +197,15 @@ class AIError(RuntimeError):
 problem = {"text": "", "at": 0.0}       # why the AI last failed, for the dashboard; cleared when it answers again
 
 
+def _timeout(seconds: float) -> httpx.Timeout:
+    return httpx.Timeout(seconds, connect=min(20.0, seconds))
+
+
+def _needs_no_thinking(base: str, model: str) -> bool:
+    b, m = (base or "").lower(), (model or "").lower()
+    return "nvidia.com" in b or any(k in m for k in ("nemotron", "qwen3", "qwq", "deepseek-r1", "-thinking"))
+
+
 def explain(e) -> str:
     """What went wrong with an AI call, in words the owner can act on."""
     text, low = str(e), str(e).lower()
@@ -214,7 +223,9 @@ def explain(e) -> str:
         return f"{label()} doesn't know the model \"{name}\". Open Settings, AI, press Find models and pick one from the list."
     if "429" in text or "quota" in low or "rate limit" in low or "exhausted" in low:
         return f"{label()} says the key has hit its limit or has no credit left. Check the account with {label()}, or try again later."
-    if "connect" in low or "timed out" in low or "timeout" in low or "getaddrinfo" in low or "refused" in low or "nodename" in low or "servname" in low or "nameresolutionerror" in low or "name resolution" in low:
+    if isinstance(e, httpx.ReadTimeout) or "read operation timed out" in low:
+        return f"{label()} took too long to answer with \"{name}\". Try a faster non-reasoning model or a shorter clip window."
+    if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)) or "connect" in low or "timed out" in low or "timeout" in low or "getaddrinfo" in low or "refused" in low or "nodename" in low or "servname" in low or "nameresolutionerror" in low or "name resolution" in low:
         return f"STW Cut couldn't reach {label()}. Check the internet connection" + (" and that Ollama is running." if provider() == "ollama" else ".")
     return ""
 
@@ -370,10 +381,17 @@ def see(prompt: str, image: bytes, timeout: float | None = None) -> tuple[str, i
         u = data.get("usage") or {}
         return text, int(u.get("input_tokens") or 0), int(u.get("output_tokens") or 0)
     headers = {"Authorization": f"Bearer {key()}"} if key() else {}
+    base = base_url()
     body = {"model": model, "stream": False, "messages": [{"role": "user", "content": [
         {"type": "text", "text": prompt},
         {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64}}]}]}
-    r = httpx.post(f"{base_url()}/chat/completions", json=body, headers=headers, timeout=timeout or 120)
+    if _needs_no_thinking(base, model):
+        r = httpx.post(f"{base}/chat/completions", json={**body, "chat_template_kwargs": {"enable_thinking": False}},
+                       headers=headers, timeout=_timeout(timeout or 120))
+        if r.status_code in (400, 422):
+            r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=_timeout(timeout or 120))
+    else:
+        r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=_timeout(timeout or 120))
     if r.status_code != 200:
         _fail(r, model)
     data = _openai_body(r)
@@ -462,12 +480,22 @@ def _from_events(text: str) -> dict:
 
 def _openai(model, prompt, schema, timeout=None):
     headers = {"Authorization": f"Bearer {key()}"} if key() else {}
+    base = base_url()
     body = {"model": model, "messages": [{"role": "user", "content": _wrapped(prompt, schema)}], "stream": False}
     # Most services accept these two extras; a few models refuse one of them, so they are dropped on a refusal.
+    # Reasoning/thinking-by-default endpoints (like NVIDIA NIM Nemotron) can spend minutes generating hidden chain-of-thought
+    # before sending any bytes; turn thinking off when supported so clip extraction finishes quickly without timing out.
     extras = [{"temperature": 0.4, "response_format": {"type": "json_object"}}, {"response_format": {"type": "json_object"}}, {}]
+    if _needs_no_thinking(base, model):
+        no_think = {"chat_template_kwargs": {"enable_thinking": False}}
+        extras = [
+            {"temperature": 0.4, "response_format": {"type": "json_object"}, **no_think},
+            {"response_format": {"type": "json_object"}, **no_think},
+            no_think,
+        ] + extras
     r = None
     for extra in extras:
-        r = httpx.post(f"{base_url()}/chat/completions", json={**body, **extra}, headers=headers, timeout=timeout or 180)
+        r = httpx.post(f"{base}/chat/completions", json={**body, **extra}, headers=headers, timeout=_timeout(timeout or 300))
         if r.status_code not in (400, 422):
             break
     if r.status_code != 200:

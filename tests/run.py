@@ -20,7 +20,7 @@ BASE = f"http://127.0.0.1:{PORT}"
 
 def main() -> int:
     data = Path(tempfile.mkdtemp(prefix="stwcut-test-"))
-    env = {**os.environ, "STWCUT_DATA": str(data), "STWCUT_PORT": str(PORT), "STWCUT_PUBLIC_URL": BASE,
+    env = {**os.environ, "STWCUT_NO_DOTENV": "1", "STWCUT_DATA": str(data), "STWCUT_PORT": str(PORT), "STWCUT_PUBLIC_URL": BASE,
            "STWCUT_HOST": "127.0.0.1", "STWCUT_AUTO_RELOAD": "0", "DATABASE_URL": "",
            "STWCUT_ACCOUNTS": "1", "STWCUT_FETCH_MODEL": "0", "STWCUT_UPDATE_CHECK": "0",                   # these tests are about people signing in; tests/test_local.py covers the default
            # nothing outside this machine is contacted: no AI, no email, no Google sign-in
@@ -82,7 +82,8 @@ def main() -> int:
                 ("color grading toggle across options, creators & render", ["tests/test_color_grade.py"]),
                 ("remote youtube downloader worker (studio.yt_worker)", ["tests/test_yt_worker.py"]),
                 ("server info section (CPU, GPU, RAM & storage telemetry)", ["tests/test_server_info.py"]),
-                ("randomize caption style & placement toggle", ["tests/test_random_captions.py"])]
+                ("randomize caption style & placement toggle", ["tests/test_random_captions.py"]),
+                ("stop in-progress video clipping button and route", ["tests/test_stop_job.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)
             r = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
